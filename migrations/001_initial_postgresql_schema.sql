@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (lower(email))
+  UNIQUE (email)
 );
 
 CREATE TABLE IF NOT EXISTS auth_credentials (
@@ -165,6 +165,7 @@ CREATE TABLE IF NOT EXISTS student_custom_pins (
 );
 
 CREATE INDEX IF NOT EXISTS auth_sessions_user_id_idx ON auth_sessions(user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_unique ON users(lower(email));
 CREATE INDEX IF NOT EXISTS drivers_user_id_idx ON drivers(user_id);
 CREATE INDEX IF NOT EXISTS buses_route_id_idx ON buses(route_id);
 CREATE INDEX IF NOT EXISTS stops_route_id_idx ON stops(route_id);
