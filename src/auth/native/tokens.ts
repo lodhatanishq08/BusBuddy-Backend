@@ -1,0 +1,84 @@
+import { createHmac, createHash, randomBytes } from 'crypto';
+import { AppError } from '../../domain/errors';
+import type { UserRole } from '../../domain/models';
+import { env } from '../../config/env';
+
+interface AccessTokenPayload {
+  sub: string;
+  role: UserRole;
+  sid: string;
+  email: string;
+  iat: number;
+  exp: number;
+  iss: 'busbuddy';
+}
+
+function requireJwtSecret(): string {
+  if (!env.jwtSecret || env.jwtSecret.length < 32) {
+    throw new Error('JWT_SECRET must be set to at least 32 characters for BusBuddy native authentication.');
+  }
+
+  return env.jwtSecret;
+}
+
+function base64UrlJson(value: unknown): string {
+  return Buffer.from(JSON.stringify(value)).toString('base64url');
+}
+
+function sign(value: string): string {
+  return createHmac('sha256', requireJwtSecret()).update(value).digest('base64url');
+}
+
+export function createAccessToken(input: { userId: string; role: UserRole; email: string; sessionId: string }): string {
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const payload: AccessTokenPayload = {
+    sub: input.userId,
+    role: input.role,
+    sid: input.sessionId,
+    email: input.email,
+    iat: nowSeconds,
+    exp: nowSeconds + env.accessTokenSeconds,
+    iss: 'busbuddy',
+  };
+  const unsigned = `${base64UrlJson({ alg: 'HS256', typ: 'JWT' })}.${base64UrlJson(payload)}`;
+  return `${unsigned}.${sign(unsigned)}`;
+}
+
+export function verifyAccessToken(token: string): AccessTokenPayload {
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
+  }
+
+  const [encodedHeader, encodedPayload, signature] = parts;
+  const expectedSignature = sign(`${encodedHeader}.${encodedPayload}`);
+
+  if (signature !== expectedSignature) {
+    throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
+  }
+
+  let payload: AccessTokenPayload;
+  try {
+    payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8')) as AccessTokenPayload;
+  } catch {
+    throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
+  }
+
+  if (payload.iss !== 'busbuddy' || !payload.sub || !payload.sid || !payload.role || !payload.email) {
+    throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
+  }
+
+  if (payload.exp <= Math.floor(Date.now() / 1000)) {
+    throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
+  }
+
+  return payload;
+}
+
+export function createRefreshToken(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+export function hashRefreshToken(refreshToken: string): string {
+  return createHash('sha256').update(refreshToken).digest('base64url');
+}

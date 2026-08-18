@@ -1,0 +1,277 @@
+import { Router } from 'express';
+import { requireAuth } from '../../auth/httpAuth';
+import { createNativeAuthService, type AuthResult, type NativeAuthService } from '../../auth/native/nativeAuthService';
+import type { AuthVerifier } from '../../auth/principal';
+import { isProduction } from '../../config/env';
+import { createInMemoryRepositories } from '../../repositories/inMemoryRepositories';
+import { createDomainServices, type DomainServices } from '../../services/domainServices';
+import { asyncHandler, dataResponse, pathParam } from './helpers';
+
+const refreshCookieName = 'busbuddy_refresh';
+
+export interface ApiV1RouterOptions {
+  authVerifier?: AuthVerifier;
+  nativeAuthService?: NativeAuthService;
+  services?: DomainServices;
+}
+
+function createDefaultOptions(): Required<ApiV1RouterOptions> {
+  const repositories = createInMemoryRepositories();
+  const nativeAuthService = createNativeAuthService({
+    users: repositories.users,
+    credentials: repositories.authCredentials,
+    sessions: repositories.authSessions,
+    students: repositories.students,
+  });
+
+  return {
+    authVerifier: nativeAuthService.createVerifier(),
+    nativeAuthService,
+    services: createDomainServices(repositories),
+  };
+}
+
+function parseCookie(header: string | undefined, name: string): string | undefined {
+  if (!header) return undefined;
+  const cookies = header.split(';').map((cookie) => cookie.trim());
+  const prefix = `${name}=`;
+  const cookie = cookies.find((candidate) => candidate.startsWith(prefix));
+  return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : undefined;
+}
+
+function setRefreshCookie(res: { setHeader(name: string, value: string): void }, refreshToken: string, expiresAt: string) {
+  const maxAge = Math.max(0, Math.floor((Date.parse(expiresAt) - Date.now()) / 1000));
+  const secure = isProduction ? '; Secure' : '';
+  res.setHeader(
+    'Set-Cookie',
+    `${refreshCookieName}=${encodeURIComponent(refreshToken)}; HttpOnly; Path=/api/v1/auth; SameSite=Lax; Max-Age=${maxAge}${secure}`,
+  );
+}
+
+function clearRefreshCookie(res: { setHeader(name: string, value: string): void }) {
+  const secure = isProduction ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `${refreshCookieName}=; HttpOnly; Path=/api/v1/auth; SameSite=Lax; Max-Age=0${secure}`);
+}
+
+function authBody(
+  res: { setHeader(name: string, value: string): void },
+  result: AuthResult,
+) {
+  setRefreshCookie(res, result.tokens.refreshToken, result.tokens.refreshTokenExpiresAt);
+  return {
+    user: result.user,
+    student: result.student,
+    accessToken: result.tokens.accessToken,
+    accessTokenExpiresInSeconds: result.tokens.accessTokenExpiresInSeconds,
+    refreshTokenExpiresAt: result.tokens.refreshTokenExpiresAt,
+  };
+}
+
+export function createApiV1Router(options: ApiV1RouterOptions | AuthVerifier = {}) {
+  const resolvedOptions =
+    'verifyIdToken' in options
+      ? { ...createDefaultOptions(), authVerifier: options }
+      : { ...createDefaultOptions(), ...options };
+  const { authVerifier, nativeAuthService, services } = resolvedOptions;
+  const apiV1Router = Router();
+
+apiV1Router.get('/', (_req, res) => {
+  res.json({
+    service: 'BusBuddy API',
+    version: 'v1',
+    status: 'domain-foundation',
+  });
+});
+
+apiV1Router.post(
+  '/auth/register',
+  asyncHandler(async (req, res) => {
+    const result = await nativeAuthService.registerStudent(req.body);
+    res.status(201).json(dataResponse(authBody(res, result)));
+  }),
+);
+
+apiV1Router.post(
+  '/auth/login',
+  asyncHandler(async (req, res) => {
+    const result = await nativeAuthService.login(req.body);
+    res.json(dataResponse(authBody(res, result)));
+  }),
+);
+
+apiV1Router.post(
+  '/auth/refresh',
+  asyncHandler(async (req, res) => {
+    const refreshToken =
+      parseCookie(req.headers.cookie, refreshCookieName) ||
+      (typeof req.body?.refreshToken === 'string' ? req.body.refreshToken : undefined);
+
+    if (!refreshToken) {
+      res.status(401).json({ error: { code: 'AUTH_REQUIRED', message: 'Refresh token is required.' } });
+      return;
+    }
+
+    const result = await nativeAuthService.refresh(refreshToken);
+    res.json(dataResponse(authBody(res, result)));
+  }),
+);
+
+apiV1Router.post(
+  '/auth/logout',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    const refreshToken =
+      parseCookie(req.headers.cookie, refreshCookieName) ||
+      (typeof req.body?.refreshToken === 'string' ? req.body.refreshToken : undefined);
+    await nativeAuthService.logout(refreshToken, req.principal?.sessionId);
+    clearRefreshCookie(res);
+    res.status(204).send();
+  }),
+);
+
+apiV1Router.get(
+  '/auth/me',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    res.json(dataResponse(req.principal));
+  }),
+);
+
+apiV1Router.get(
+  '/students/me',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (req.principal?.role !== 'STUDENT') {
+      res.status(403).json({ error: { code: 'STUDENT_ROLE_REQUIRED', message: 'Student role is required.' } });
+      return;
+    }
+    res.json(dataResponse(await services.students.getForUser(req.principal.subjectId)));
+  }),
+);
+
+apiV1Router.patch(
+  '/students/me/preferences',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (req.principal?.role !== 'STUDENT') {
+      res.status(403).json({ error: { code: 'STUDENT_ROLE_REQUIRED', message: 'Student role is required.' } });
+      return;
+    }
+    res.json(dataResponse(await services.students.updatePreferences(req.principal.subjectId, req.body ?? {})));
+  }),
+);
+
+apiV1Router.get(
+  '/buses',
+  asyncHandler(async (_req, res) => {
+    res.json(dataResponse(await services.buses.list()));
+  }),
+);
+
+apiV1Router.get(
+  '/buses/:busId',
+  asyncHandler(async (req, res) => {
+    res.json(dataResponse(await services.buses.get(pathParam(req.params, 'busId'))));
+  }),
+);
+
+apiV1Router.get(
+  '/buses/:busId/active-trip',
+  asyncHandler(async (req, res) => {
+    res.json(dataResponse(await services.trips.getActiveForBus(pathParam(req.params, 'busId'))));
+  }),
+);
+
+apiV1Router.get(
+  '/buses/:busId/location',
+  asyncHandler(async (req, res) => {
+    res.json(dataResponse(await services.locations.getCurrentForBus(pathParam(req.params, 'busId'))));
+  }),
+);
+
+apiV1Router.get(
+  '/drivers',
+  asyncHandler(async (_req, res) => {
+    res.json(dataResponse(await services.drivers.list()));
+  }),
+);
+
+apiV1Router.get(
+  '/drivers/:driverId',
+  asyncHandler(async (req, res) => {
+    res.json(dataResponse(await services.drivers.get(pathParam(req.params, 'driverId'))));
+  }),
+);
+
+apiV1Router.get(
+  '/drivers/:driverId/assignment',
+  asyncHandler(async (req, res) => {
+    res.json(dataResponse(await services.assignments.getActiveForDriver(pathParam(req.params, 'driverId'))));
+  }),
+);
+
+apiV1Router.get(
+  '/assignments',
+  asyncHandler(async (_req, res) => {
+    res.json(dataResponse(await services.assignments.list()));
+  }),
+);
+
+apiV1Router.get(
+  '/routes',
+  asyncHandler(async (_req, res) => {
+    res.json(dataResponse(await services.routes.list()));
+  }),
+);
+
+apiV1Router.get(
+  '/routes/:routeId',
+  asyncHandler(async (req, res) => {
+    res.json(dataResponse(await services.routes.get(pathParam(req.params, 'routeId'))));
+  }),
+);
+
+apiV1Router.get(
+  '/stops',
+  asyncHandler(async (req, res) => {
+    const routeId = typeof req.query.routeId === 'string' ? req.query.routeId : undefined;
+    res.json(dataResponse(await services.stops.list({ routeId })));
+  }),
+);
+
+apiV1Router.get(
+  '/stops/:stopId',
+  asyncHandler(async (req, res) => {
+    res.json(dataResponse(await services.stops.get(pathParam(req.params, 'stopId'))));
+  }),
+);
+
+apiV1Router.get(
+  '/trips',
+  asyncHandler(async (_req, res) => {
+    res.json(dataResponse(await services.trips.list()));
+  }),
+);
+
+apiV1Router.get(
+  '/trips/:tripId',
+  asyncHandler(async (req, res) => {
+    res.json(dataResponse(await services.trips.get(pathParam(req.params, 'tripId'))));
+  }),
+);
+
+if (!isProduction) {
+  apiV1Router.post(
+    '/dev/buses/:busId/location',
+    asyncHandler(async (req, res) => {
+      const location = await services.locations.updateFromDevelopmentInjection(
+        pathParam(req.params, 'busId'),
+        req.body,
+      );
+      res.status(201).json(dataResponse(location));
+    }),
+  );
+}
+
+  return apiV1Router;
+}

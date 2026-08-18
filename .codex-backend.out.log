@@ -1,0 +1,14 @@
+
+> busbuddy-backend@0.1.0 dev
+> tsx watch src/server.ts
+
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T13:20:13.095Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T13:20:13.098Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T13:20:39.923Z","path":"/ws","clients":1}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T13:23:27.705Z","path":"/ws","clients":2}
+{"level":"info","message":"WebSocket client disconnected","timestamp":"2026-08-18T13:23:28.053Z","connectionId":"connection_2_1787059407705","role":null,"driverId":null,"busId":null,"clients":1}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T13:23:28.358Z","path":"/ws","clients":2}
+{"level":"info","message":"WebSocket client disconnected","timestamp":"2026-08-18T13:23:54.087Z","connectionId":"connection_2_1787059408358","role":null,"driverId":null,"busId":null,"clients":1}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T13:23:54.447Z","path":"/ws","clients":2}
+{"level":"info","message":"Student WS registered","timestamp":"2026-08-18T13:23:54.449Z","connectionId":"connection_2_1787059434447","subjectId":"user_bd7bfe52-22bd-4186-a49e-f043a6a39dcb"}
+{"level":"info","message":"WebSocket client disconnected","timestamp":"2026-08-18T13:24:19.712Z","connectionId":"connection_2_1787059434447","role":"STUDENT","driverId":null,"busId":null,"clients":1}

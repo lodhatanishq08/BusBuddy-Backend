@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: busbuddy-postgres-dev
+    environment:
+      POSTGRES_DB: busbuddy_dev
+      POSTGRES_USER: busbuddy_dev
+      POSTGRES_PASSWORD: busbuddy_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - busbuddy_postgres_dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U busbuddy_dev -d busbuddy_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  busbuddy_postgres_dev:

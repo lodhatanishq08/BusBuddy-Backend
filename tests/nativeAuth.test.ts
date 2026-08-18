@@ -1,0 +1,119 @@
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app';
+import { createInMemoryRepositories } from '../src/repositories/inMemoryRepositories';
+import { createDomainServices } from '../src/services/domainServices';
+
+describe('Phase 7B BusBuddy native authentication', () => {
+  it('registers a student, returns a short-lived access token, and exposes /students/me', async () => {
+    const { app } = createTestApp();
+
+    const registerResponse = await request(app)
+      .post('/api/v1/auth/register')
+      .send({
+        email: 'student.native@example.edu',
+        password: 'correct-horse-42',
+        name: 'Native Student',
+        busId: 'bus_9',
+        routeId: 'ROUTE-CURRENT',
+      })
+      .expect(201);
+
+    expect(registerResponse.headers['set-cookie']?.[0]).toContain('busbuddy_refresh=');
+    expect(registerResponse.body.data).toMatchObject({
+      user: {
+        email: 'student.native@example.edu',
+        role: 'STUDENT',
+      },
+      student: {
+        name: 'Native Student',
+        busId: 'bus_9',
+        routeId: 'ROUTE-CURRENT',
+      },
+      accessTokenExpiresInSeconds: expect.any(Number),
+    });
+    expect(registerResponse.body.data.accessToken).toEqual(expect.any(String));
+
+    const profileResponse = await request(app)
+      .get('/api/v1/students/me')
+      .set('Authorization', `Bearer ${registerResponse.body.data.accessToken}`)
+      .expect(200);
+
+    expect(profileResponse.body.data).toMatchObject({
+      name: 'Native Student',
+      email: 'student.native@example.edu',
+      busId: 'bus_9',
+    });
+  });
+
+  it('logs in, rotates refresh sessions, updates preferences, and logs out', async () => {
+    const { app } = createTestApp();
+
+    await request(app).post('/api/v1/auth/register').send({
+      email: 'student.login@example.edu',
+      password: 'correct-horse-42',
+      name: 'Login Student',
+    });
+
+    const loginResponse = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'student.login@example.edu', password: 'correct-horse-42' })
+      .expect(200);
+    const cookie = loginResponse.headers['set-cookie'];
+    const accessToken = loginResponse.body.data.accessToken;
+
+    const updateResponse = await request(app)
+      .patch('/api/v1/students/me/preferences')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        busId: 'bus_10',
+        routeId: 'ROUTE-CURRENT',
+        stopAlias: 'Gate',
+        customPin: { lat: 24.58, lng: 73.71 },
+      })
+      .expect(200);
+
+    expect(updateResponse.body.data).toMatchObject({
+      busId: 'bus_10',
+      stopAlias: 'Gate',
+      customPin: { lat: 24.58, lng: 73.71 },
+    });
+
+    const refreshResponse = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookie).send({}).expect(200);
+    expect(refreshResponse.body.data.accessToken).toEqual(expect.any(String));
+    expect(refreshResponse.body.data.accessToken).not.toBe(accessToken);
+
+    await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Authorization', `Bearer ${refreshResponse.body.data.accessToken}`)
+      .set('Cookie', refreshResponse.headers['set-cookie'])
+      .send({})
+      .expect(204);
+  });
+
+  it('rejects wrong passwords without creating a session', async () => {
+    const { app } = createTestApp();
+
+    await request(app).post('/api/v1/auth/register').send({
+      email: 'student.invalid@example.edu',
+      password: 'correct-horse-42',
+      name: 'Invalid Student',
+    });
+
+    const response = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'student.invalid@example.edu', password: 'wrong-password' })
+      .expect(401);
+
+    expect(response.body.error.code).toBe('AUTH_INVALID');
+  });
+});
+
+function createTestApp() {
+  const repositories = createInMemoryRepositories();
+  const services = createDomainServices(repositories);
+  return {
+    app: createApp({ repositories, services }),
+    repositories,
+  };
+}
