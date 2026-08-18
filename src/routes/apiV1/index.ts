@@ -187,7 +187,7 @@ apiV1Router.get(
       return;
     }
     const driver = await services.drivers.getForUser(req.principal.subjectId);
-    res.json(dataResponse(await services.assignments.getActiveForDriver(driver.driverId)));
+    res.json(dataResponse(await services.assignments.getSelectionForDriver(driver.driverId)));
   }),
 );
 

@@ -63,6 +63,7 @@ class AssignmentService {
   constructor(
     private readonly assignments: AssignmentRepository,
     private readonly drivers: DriverRepository,
+    private readonly buses: BusRepository,
   ) {}
 
   list() {
@@ -77,6 +78,27 @@ class AssignmentService {
     if (!assignment) throw notFound('ASSIGNMENT_NOT_FOUND', 'Active driver assignment was not found.');
 
     return assignment;
+  }
+
+  async getSelectionForDriver(driverId: string) {
+    const driver = await this.drivers.findById(driverId);
+    if (!driver) throw notFound('DRIVER_NOT_FOUND', 'Driver was not found.');
+
+    const assignment = await this.assignments.findActiveByDriverId(driverId);
+    if (assignment) return assignment;
+
+    const activeBuses = (await this.buses.list()).filter((bus) => bus.active);
+    const defaultBus = activeBuses[0];
+    if (!defaultBus) throw notFound('BUS_NOT_FOUND', 'No active buses are available.');
+
+    return {
+      driverId,
+      busId: defaultBus.busId,
+      assignedAt: nowIso(),
+      active: true,
+      mode: 'OPEN_SELECTION',
+      allowedBusIds: activeBuses.map((bus) => bus.busId),
+    };
   }
 
   async validateDriverBusAssignment(driverId: string, busId: string) {
@@ -348,7 +370,7 @@ export function createDomainServices(repositories: DomainRepositories, events: L
   return {
     buses: new BusService(repositories.buses),
     drivers: new DriverService(repositories.drivers),
-    assignments: new AssignmentService(repositories.assignments, repositories.drivers),
+    assignments: new AssignmentService(repositories.assignments, repositories.drivers, repositories.buses),
     routes: new RouteService(repositories.routes),
     stops: new StopService(repositories.stops),
     trips: new TripService(repositories.trips, repositories.buses, repositories.drivers),

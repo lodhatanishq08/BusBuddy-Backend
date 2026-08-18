@@ -42,6 +42,21 @@ describe('Phase 3 REST domain endpoints', () => {
     expect(busIds).not.toContain('Bus 9');
   });
 
+  it('returns open bus selection for an unassigned Driver account', async () => {
+    const response = await request(app)
+      .get('/api/v1/drivers/me/assignment')
+      .set('Authorization', 'Bearer driver-one-token')
+      .expect(200);
+
+    expect(response.body.data).toMatchObject({
+      driverId: 'driver_1',
+      busId: 'bus_9',
+      active: true,
+      mode: 'OPEN_SELECTION',
+      allowedBusIds: ['bus_9', 'bus_10', 'bus_11', 'bus_12', 'bus_13'],
+    });
+  });
+
   it('returns one bus by canonical ID', async () => {
     const response = await request(app).get('/api/v1/buses/bus_9').expect(200);
 
