@@ -33,6 +33,7 @@ describe('Phase 7B BusBuddy native authentication', () => {
       accessTokenExpiresInSeconds: expect.any(Number),
     });
     expect(registerResponse.body.data.accessToken).toEqual(expect.any(String));
+    expect(registerResponse.body.data.refreshToken).toBeUndefined();
 
     const profileResponse = await request(app)
       .get('/api/v1/students/me')
@@ -89,6 +90,27 @@ describe('Phase 7B BusBuddy native authentication', () => {
       .set('Cookie', refreshResponse.headers['set-cookie'])
       .send({})
       .expect(204);
+  });
+
+  it('returns refresh token in the body only for Driver Android clients', async () => {
+    const { app } = createTestApp();
+
+    const response = await request(app)
+      .post('/api/v1/auth/login')
+      .set('X-BusBuddy-Client', 'driver-android')
+      .send({ email: 'driver@example.edu', password: 'password123' })
+      .expect(200);
+
+    expect(response.body.data).toMatchObject({
+      user: {
+        email: 'driver@example.edu',
+        role: 'DRIVER',
+      },
+      driver: {
+        driverId: 'driver_demo_1',
+      },
+      refreshToken: expect.any(String),
+    });
   });
 
   it('rejects wrong passwords without creating a session', async () => {

@@ -55,15 +55,18 @@ function clearRefreshCookie(res: { setHeader(name: string, value: string): void 
 }
 
 function authBody(
+  req: { headers: { [key: string]: string | string[] | undefined } },
   res: { setHeader(name: string, value: string): void },
   result: AuthResult,
 ) {
   setRefreshCookie(res, result.tokens.refreshToken, result.tokens.refreshTokenExpiresAt);
+  const exposeRefreshToken = req.headers['x-busbuddy-client'] === 'driver-android';
   return {
     user: result.user,
     student: result.student,
     driver: result.driver,
     accessToken: result.tokens.accessToken,
+    ...(exposeRefreshToken ? { refreshToken: result.tokens.refreshToken } : {}),
     accessTokenExpiresInSeconds: result.tokens.accessTokenExpiresInSeconds,
     refreshTokenExpiresAt: result.tokens.refreshTokenExpiresAt,
   };
@@ -89,7 +92,7 @@ apiV1Router.post(
   '/auth/register',
   asyncHandler(async (req, res) => {
     const result = await nativeAuthService.registerStudent(req.body);
-    res.status(201).json(dataResponse(authBody(res, result)));
+    res.status(201).json(dataResponse(authBody(req, res, result)));
   }),
 );
 
@@ -97,7 +100,7 @@ apiV1Router.post(
   '/auth/login',
   asyncHandler(async (req, res) => {
     const result = await nativeAuthService.login(req.body);
-    res.json(dataResponse(authBody(res, result)));
+    res.json(dataResponse(authBody(req, res, result)));
   }),
 );
 
@@ -114,7 +117,7 @@ apiV1Router.post(
     }
 
     const result = await nativeAuthService.refresh(refreshToken);
-    res.json(dataResponse(authBody(res, result)));
+    res.json(dataResponse(authBody(req, res, result)));
   }),
 );
 
