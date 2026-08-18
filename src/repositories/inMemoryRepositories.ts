@@ -336,43 +336,36 @@ export class InMemoryStudentRepository implements StudentRepository {
 }
 
 export function createInMemoryRepositories(): DomainRepositories {
-  const demoDriverUserId = 'user_driver_demo_1';
-  const unassignedDriverUserId = 'user_driver_unassigned_test';
+  const driverOneUserId = 'user_driver_1';
+  const driverTwoUserId = 'user_driver_2';
   const users = new InMemoryUserRepository([
     {
-      userId: demoDriverUserId,
-      email: 'driver@example.edu',
+      userId: driverOneUserId,
+      email: 'driver1@busbuddy.local',
       role: 'DRIVER',
       active: true,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     },
     {
-      userId: unassignedDriverUserId,
-      email: 'driver2@example.edu',
+      userId: driverTwoUserId,
+      email: 'driver2@busbuddy.local',
       role: 'DRIVER',
       active: true,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     },
   ]);
-  const driverPasswordSalt = 'busbuddy-demo-driver-salt';
+  const driverOnePasswordSalt = 'busbuddy-driver-1-salt';
+  const driverTwoPasswordSalt = 'busbuddy-driver-2-salt';
 
   return {
     buses: new InMemoryBusRepository(),
     drivers: new InMemoryDriverRepository([
-      { ...seedDrivers[0], userId: demoDriverUserId },
-      { driverId: 'driver_unassigned_test', userId: unassignedDriverUserId, displayName: 'Second Test Driver', active: true },
+      { ...seedDrivers[0], userId: driverOneUserId },
+      { ...seedDrivers[1], userId: driverTwoUserId },
     ]),
-    assignments: new InMemoryAssignmentRepository([
-      ...seedAssignments,
-      {
-        driverId: 'driver_unassigned_test',
-        busId: 'bus_10',
-        assignedAt: new Date().toISOString(),
-        active: true,
-      },
-    ]),
+    assignments: new InMemoryAssignmentRepository(),
     routes: new InMemoryRouteRepository(),
     stops: new InMemoryStopRepository(),
     trips: new InMemoryTripRepository(),
@@ -381,9 +374,18 @@ export function createInMemoryRepositories(): DomainRepositories {
     users,
     authCredentials: new InMemoryAuthCredentialRepository([
       {
-        userId: demoDriverUserId,
-        passwordSalt: driverPasswordSalt,
-        passwordHash: scryptSync('password123', driverPasswordSalt, 64, { N: 16384, r: 8, p: 1 }).toString('base64url'),
+        userId: driverOneUserId,
+        passwordSalt: driverOnePasswordSalt,
+        passwordHash: scryptSync('ChangeMeDriver1!', driverOnePasswordSalt, 64, { N: 16384, r: 8, p: 1 }).toString('base64url'),
+        scryptN: 16384,
+        scryptR: 8,
+        scryptP: 1,
+        keyLength: 64,
+      },
+      {
+        userId: driverTwoUserId,
+        passwordSalt: driverTwoPasswordSalt,
+        passwordHash: scryptSync('ChangeMeDriver2!', driverTwoPasswordSalt, 64, { N: 16384, r: 8, p: 1 }).toString('base64url'),
         scryptN: 16384,
         scryptR: 8,
         scryptP: 1,

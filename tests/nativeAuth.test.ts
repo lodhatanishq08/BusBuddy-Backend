@@ -98,16 +98,16 @@ describe('Phase 7B BusBuddy native authentication', () => {
     const response = await request(app)
       .post('/api/v1/auth/login')
       .set('X-BusBuddy-Client', 'driver-android')
-      .send({ email: 'driver@example.edu', password: 'password123' })
+      .send({ email: 'driver1@busbuddy.local', password: 'ChangeMeDriver1!' })
       .expect(200);
 
     expect(response.body.data).toMatchObject({
       user: {
-        email: 'driver@example.edu',
+        email: 'driver1@busbuddy.local',
         role: 'DRIVER',
       },
       driver: {
-        driverId: 'driver_demo_1',
+        driverId: 'driver_1',
       },
       refreshToken: expect.any(String),
     });

@@ -118,10 +118,16 @@ describe('WebSocket foundation transport', () => {
     socket.send(JSON.stringify(envelope('client_hello', 'student-hello', { role: 'STUDENT', authToken: 'student-token' })));
     await waitFor(() => messages.some((message) => message.type === 'ack'));
 
+    const tripResponse = await request(httpUrl)
+      .post('/api/v1/trips/start')
+      .set('Authorization', 'Bearer driver-one-token')
+      .send({ busId: 'bus_9' })
+      .expect(201);
+
     await request(httpUrl)
       .post('/api/v1/dev/buses/bus_9/location')
       .send({
-        tripId: 'trip_demo_1',
+        tripId: tripResponse.body.data.tripId,
         latitude: 24.5854,
         longitude: 73.7125,
         accuracyMeters: 8.2,
@@ -139,7 +145,7 @@ describe('WebSocket foundation transport', () => {
       version: 1,
       payload: {
         busId: 'bus_9',
-        tripId: 'trip_demo_1',
+        tripId: tripResponse.body.data.tripId,
         latitude: 24.5854,
         longitude: 73.7125,
         accuracyMeters: 8.2,
@@ -168,8 +174,8 @@ describe('WebSocket foundation transport', () => {
       JSON.stringify(
         envelope('client_hello', 'driver-hello', {
           role: 'DRIVER',
-          authToken: 'driver-demo-token',
-          driverId: 'driver_demo_1',
+          authToken: 'driver-one-token',
+          driverId: 'driver_1',
           busId: 'bus_9',
         }),
       ),
@@ -180,16 +186,16 @@ describe('WebSocket foundation transport', () => {
       payload: {
         acknowledgedMessageId: 'driver-hello',
         role: 'DRIVER',
-        driverId: 'driver_demo_1',
+        driverId: 'driver_1',
         busId: 'bus_9',
-        subjectId: 'user_driver_demo_1',
+        subjectId: 'user_driver_1',
       },
     });
 
     await closeSocket(socket);
   });
 
-  it('rejects a Driver client that claims an unrelated assigned bus', async () => {
+  it('allows an unassigned Driver client to claim any active bus', async () => {
     const { wsUrl } = await startTestServer();
     const socket = new WebSocket(`${wsUrl}/ws`);
     const messages: RealtimeEnvelope[] = [];
@@ -201,19 +207,22 @@ describe('WebSocket foundation transport', () => {
     await openSocket(socket);
     socket.send(
       JSON.stringify(
-        envelope('client_hello', 'bad-assignment', {
+        envelope('client_hello', 'any-active-bus', {
           role: 'DRIVER',
-          authToken: 'driver-demo-token',
-          driverId: 'driver_demo_1',
+          authToken: 'driver-one-token',
+          driverId: 'driver_1',
           busId: 'bus_12',
         }),
       ),
     );
 
-    await waitFor(() => messages.some((message) => message.type === 'error'));
-    expect(messages.find((message) => message.type === 'error')).toMatchObject({
+    await waitFor(() => messages.some((message) => message.type === 'ack'));
+    expect(messages.find((message) => message.type === 'ack')).toMatchObject({
       payload: {
-        code: 'BUS_NOT_ASSIGNED',
+        acknowledgedMessageId: 'any-active-bus',
+        role: 'DRIVER',
+        driverId: 'driver_1',
+        busId: 'bus_12',
       },
     });
 
@@ -241,8 +250,8 @@ describe('WebSocket foundation transport', () => {
       JSON.stringify(
         envelope('client_hello', 'driver-hello', {
           role: 'DRIVER',
-          authToken: 'driver-demo-token',
-          driverId: 'driver_demo_1',
+          authToken: 'driver-one-token',
+          driverId: 'driver_1',
           busId: 'bus_9',
         }),
       ),
@@ -255,7 +264,7 @@ describe('WebSocket foundation transport', () => {
       JSON.stringify(
         envelope('location_update', 'location-message', {
           busId: 'bus_9',
-          driverId: 'driver_demo_1',
+          driverId: 'driver_1',
           tripId: 'trip_android_test_1',
           latitude: 24.5854,
           longitude: 73.7125,
@@ -316,7 +325,7 @@ describe('WebSocket foundation transport', () => {
 
     await request(httpUrl)
       .post('/api/v1/drivers/me/location')
-      .set('Authorization', 'Bearer driver-demo-token')
+      .set('Authorization', 'Bearer driver-one-token')
       .send({
         busId: 'bus_9',
         tripId: 'trip_android_rest_1',
@@ -366,8 +375,8 @@ describe('WebSocket foundation transport', () => {
       JSON.stringify(
         envelope('client_hello', 'driver-hello', {
           role: 'DRIVER',
-          authToken: 'driver-unassigned-token',
-          driverId: 'driver_unassigned_test',
+          authToken: 'driver-two-token',
+          driverId: 'driver_2',
           busId: 'bus_10',
         }),
       ),
@@ -378,7 +387,7 @@ describe('WebSocket foundation transport', () => {
       JSON.stringify(
         envelope('location_update', 'invalid-location', {
           busId: 'bus_10',
-          driverId: 'driver_unassigned_test',
+          driverId: 'driver_2',
           tripId: 'trip_android_test_2',
           latitude: 91,
           longitude: 73.7125,
@@ -413,8 +422,8 @@ describe('WebSocket foundation transport', () => {
       JSON.stringify(
         envelope('client_hello', 'bad-bus-id', {
           role: 'DRIVER',
-          authToken: 'driver-unassigned-token',
-          driverId: 'driver_unassigned_test',
+          authToken: 'driver-two-token',
+          driverId: 'driver_2',
           busId: '9',
         }),
       ),
@@ -444,7 +453,7 @@ describe('WebSocket foundation transport', () => {
       JSON.stringify(
         envelope('location_update', 'unauthenticated-location', {
           busId: 'bus_9',
-          driverId: 'driver_demo_1',
+          driverId: 'driver_1',
           tripId: 'trip_android_test_3',
           latitude: 24.5854,
           longitude: 73.7125,
@@ -510,7 +519,7 @@ describe('WebSocket foundation transport', () => {
         envelope('client_hello', 'mismatch', {
           role: 'DRIVER',
           authToken: 'student-token',
-          driverId: 'driver_demo_1',
+          driverId: 'driver_1',
           busId: 'bus_9',
         }),
       ),
@@ -588,11 +597,11 @@ const testAuthVerifier: AuthVerifier = {
     if (token === 'student-token') {
       return { subjectId: 'student_test_1', provider: 'busbuddy', email: 'student@example.edu', role: 'STUDENT' };
     }
-    if (token === 'driver-demo-token') {
-      return { subjectId: 'user_driver_demo_1', provider: 'busbuddy', email: 'driver@example.edu', role: 'DRIVER' };
+    if (token === 'driver-one-token') {
+      return { subjectId: 'user_driver_1', provider: 'busbuddy', email: 'driver1@busbuddy.local', role: 'DRIVER' };
     }
-    if (token === 'driver-unassigned-token') {
-      return { subjectId: 'user_driver_unassigned_test', provider: 'busbuddy', email: 'driver2@example.edu', role: 'DRIVER' };
+    if (token === 'driver-two-token') {
+      return { subjectId: 'user_driver_2', provider: 'busbuddy', email: 'driver2@busbuddy.local', role: 'DRIVER' };
     }
     throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
   },

@@ -123,7 +123,7 @@ GET  /api/v1/assignments
 GET  /api/v1/routes
 GET  /api/v1/routes/:routeId
 GET  /api/v1/stops
-GET  /api/v1/stops?routeId=route_demo_1
+GET  /api/v1/stops?routeId=ROUTE-CURRENT
 GET  /api/v1/stops/:stopId
 GET  /api/v1/trips
 GET  /api/v1/trips/:tripId
@@ -178,13 +178,13 @@ Driver-like test client:
   "payload": {
     "role": "DRIVER",
     "authToken": "busbuddy-access-token",
-    "driverId": "driver_demo_1",
+    "driverId": "driver_1",
     "busId": "bus_9"
   }
 }
 ```
 
-For local development scripts only, start with `ALLOW_DEV_AUTH_BYPASS=true` and use `dev:student_test_1` or `dev:user_driver_demo_1` as the `authToken`.
+For local development scripts only, start with `ALLOW_DEV_AUTH_BYPASS=true` and use `dev:student_test_1`, `dev:user_driver_1`, or `dev:user_driver_2` as the `authToken`.
 
 For local transport testing, send:
 
@@ -226,7 +226,7 @@ After a successful REST development injection or Driver `location_update`, regis
   "sentAt": "2026-08-17T12:30:15.250Z",
   "payload": {
     "busId": "bus_9",
-    "tripId": "trip_demo_1",
+    "tripId": "trip_started_by_driver",
     "latitude": 24.5854,
     "longitude": 73.7125,
     "accuracyMeters": 8.2,
@@ -265,9 +265,14 @@ curl http://localhost:3000/api/v1/auth/me \
 Send a development location:
 
 ```bash
+TRIP_ID=$(curl -s -X POST http://localhost:3000/api/v1/trips/start \
+  -H "Authorization: Bearer dev:user_driver_1" \
+  -H "Content-Type: application/json" \
+  -d '{"busId":"bus_9"}' | node -pe "JSON.parse(require('fs').readFileSync(0,'utf8')).data.tripId")
+
 curl -X POST http://localhost:3000/api/v1/dev/buses/bus_9/location \
   -H "Content-Type: application/json" \
-  -d '{"tripId":"trip_demo_1","latitude":24.5854,"longitude":73.7125,"accuracyMeters":8.2,"speedMetersPerSecond":9.6,"headingDegrees":125.4,"recordedAt":"2026-08-17T12:30:14.900Z"}'
+  -d "{\"tripId\":\"$TRIP_ID\",\"latitude\":24.5854,\"longitude\":73.7125,\"accuracyMeters\":8.2,\"speedMetersPerSecond\":9.6,\"headingDegrees\":125.4,\"recordedAt\":\"2026-08-17T12:30:14.900Z\"}"
 ```
 
 Retrieve it:
@@ -282,16 +287,10 @@ Manual WebSocket test with Node:
 node -e "const WebSocket=require('ws'); const ws=new WebSocket('ws://localhost:3000/ws'); const seen=[]; const timer=setTimeout(()=>{ console.error('timeout'); process.exit(1); },3000); ws.on('message',d=>{ const msg=JSON.parse(d.toString()); seen.push(msg); if(msg.type==='connection_ack'){ ws.send(JSON.stringify({type:'ping',version:1,messageId:'manual-message-id',sentAt:new Date().toISOString(),payload:{}})); } if(msg.type==='pong'){ clearTimeout(timer); console.log(JSON.stringify({pong:msg,receivedTypes:seen.map(m=>m.type)})); ws.close(); }}); ws.on('close',()=>process.exit(0)); ws.on('error',e=>{ clearTimeout(timer); console.error(e.message); process.exit(1); });"
 ```
 
-Manual WebSocket plus location broadcast test:
-
-```bash
-node -e "const http=require('http'); const WebSocket=require('ws'); const ws=new WebSocket('ws://localhost:3000/ws'); const payload=JSON.stringify({tripId:'trip_demo_1',latitude:24.5854,longitude:73.7125,accuracyMeters:8.2,speedMetersPerSecond:9.6,headingDegrees:125.4,recordedAt:'2026-08-17T12:30:14.900Z'}); const timer=setTimeout(()=>{console.error('timeout');process.exit(1)},5000); ws.on('message',d=>{const msg=JSON.parse(d.toString()); if(msg.type==='connection_ack'){ws.send(JSON.stringify({type:'client_hello',version:1,messageId:'student-hello',sentAt:new Date().toISOString(),payload:{role:'STUDENT',authToken:'dev:student_test_1'}}));} if(msg.type==='ack'){const req=http.request('http://localhost:3000/api/v1/dev/buses/bus_9/location',{method:'POST',headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(payload)}}); req.end(payload);} if(msg.type==='bus_location'){clearTimeout(timer); console.log(JSON.stringify(msg)); ws.close();}}); ws.on('close',()=>process.exit(0)); ws.on('error',e=>{clearTimeout(timer); console.error(e.message); process.exit(1);});"
-```
-
 Manual Driver `location_update` plus Student broadcast test:
 
 ```bash
-node -e "const WebSocket=require('ws'); const student=new WebSocket('ws://localhost:3000/ws'); const driver=new WebSocket('ws://localhost:3000/ws'); let ready=0; const timer=setTimeout(()=>{console.error('timeout');process.exit(1)},5000); const hello=(role)=>({type:'client_hello',version:1,messageId:role+'-hello',sentAt:new Date().toISOString(),payload:role==='STUDENT'?{role,authToken:'dev:student_test_1'}:{role,authToken:'dev:driver_demo_1',driverId:'driver_demo_1',busId:'bus_9'}}); function maybeSend(){ if(++ready===2){ driver.send(JSON.stringify({type:'location_update',version:1,messageId:'loc-1',sentAt:new Date().toISOString(),payload:{busId:'bus_9',driverId:'driver_demo_1',tripId:'trip_android_manual_1',latitude:24.5854,longitude:73.7125,accuracyMeters:8.2,speedMetersPerSecond:9.6,headingDegrees:125.4,recordedAt:'2026-08-17T12:30:14.900Z'}})); }} student.on('message',d=>{const m=JSON.parse(d); if(m.type==='connection_ack') student.send(JSON.stringify(hello('STUDENT'))); if(m.type==='ack') maybeSend(); if(m.type==='bus_location'){clearTimeout(timer); console.log(JSON.stringify(m)); student.close(); driver.close();}}); driver.on('message',d=>{const m=JSON.parse(d); if(m.type==='connection_ack') driver.send(JSON.stringify(hello('DRIVER'))); if(m.type==='ack') maybeSend();});"
+node -e "const WebSocket=require('ws'); const student=new WebSocket('ws://localhost:3000/ws'); const driver=new WebSocket('ws://localhost:3000/ws'); let ready=0; const timer=setTimeout(()=>{console.error('timeout');process.exit(1)},5000); const hello=(role)=>({type:'client_hello',version:1,messageId:role+'-hello',sentAt:new Date().toISOString(),payload:role==='STUDENT'?{role,authToken:'dev:student_test_1'}:{role,authToken:'dev:user_driver_1',driverId:'driver_1',busId:'bus_9'}}); function maybeSend(){ if(++ready===2){ driver.send(JSON.stringify({type:'location_update',version:1,messageId:'loc-1',sentAt:new Date().toISOString(),payload:{busId:'bus_9',driverId:'driver_1',tripId:'trip_android_manual_1',latitude:24.5854,longitude:73.7125,accuracyMeters:8.2,speedMetersPerSecond:9.6,headingDegrees:125.4,recordedAt:'2026-08-17T12:30:14.900Z'}})); }} student.on('message',d=>{const m=JSON.parse(d); if(m.type==='connection_ack') student.send(JSON.stringify(hello('STUDENT'))); if(m.type==='ack') maybeSend(); if(m.type==='bus_location'){clearTimeout(timer); console.log(JSON.stringify(m)); student.close(); driver.close();}}); driver.on('message',d=>{const m=JSON.parse(d); if(m.type==='connection_ack') driver.send(JSON.stringify(hello('DRIVER'))); if(m.type==='ack') maybeSend();});"
 ```
 
 Automated checks:
@@ -328,15 +327,15 @@ Override the Android development URL without committing a personal LAN address:
 
 ## Development Seed Data
 
-Local memory mode seed records:
+Local memory and PostgreSQL seed records:
 
 - buses: `bus_9`, `bus_10`, `bus_11`, `bus_12`, `bus_13`
-- driver: `driver_demo_1`
-- driver login: `driver@example.edu` / `password123` in local seeded/memory environments
-- assignment: `driver_demo_1` to `bus_9`
-- route: `route_demo_1`
-- stop: `stop_demo_1`
-- trip: `trip_demo_1`
+- drivers: `driver_1`, `driver_2`
+- driver logins: configured with `SEED_DRIVER_1_EMAIL`, `SEED_DRIVER_1_PASSWORD`, `SEED_DRIVER_2_EMAIL`, and `SEED_DRIVER_2_PASSWORD`
+- assignments: none; each driver can select any active bus when starting a trip
+- route: `ROUTE-CURRENT`
+- stops: `stop_current_1`
+- trips: none; trips are created only when a driver starts one
 
 ## Current Limitations
 

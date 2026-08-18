@@ -68,7 +68,7 @@ describe('Phase 3 REST domain endpoints', () => {
     const response = await request(app)
       .post('/api/v1/dev/buses/bus_9/location')
       .send({
-        tripId: 'trip_demo_1',
+        tripId: 'trip_invalid_location_test',
         latitude: 91,
         longitude: 73.7125,
         accuracyMeters: 8.2,
@@ -82,8 +82,14 @@ describe('Phase 3 REST domain endpoints', () => {
   });
 
   it('accepts a development location and returns it as the latest bus location', async () => {
+    const tripResponse = await request(app)
+      .post('/api/v1/trips/start')
+      .set('Authorization', 'Bearer driver-one-token')
+      .send({ busId: 'bus_9' })
+      .expect(201);
+
     const location = {
-      tripId: 'trip_demo_1',
+      tripId: tripResponse.body.data.tripId,
       latitude: 24.5854,
       longitude: 73.7125,
       accuracyMeters: 8.2,
@@ -147,11 +153,11 @@ const testAuthVerifier: AuthVerifier = {
     if (token === 'student-token') {
       return { subjectId: 'student_test_1', provider: 'busbuddy', email: 'student@example.edu', role: 'STUDENT' };
     }
-    if (token === 'driver-demo-token') {
-      return { subjectId: 'user_driver_demo_1', provider: 'busbuddy', email: 'driver@example.edu', role: 'DRIVER' };
+    if (token === 'driver-one-token') {
+      return { subjectId: 'user_driver_1', provider: 'busbuddy', email: 'driver1@busbuddy.local', role: 'DRIVER' };
     }
-    if (token === 'driver-unassigned-token') {
-      return { subjectId: 'user_driver_unassigned_test', provider: 'busbuddy', email: 'driver2@example.edu', role: 'DRIVER' };
+    if (token === 'driver-two-token') {
+      return { subjectId: 'user_driver_2', provider: 'busbuddy', email: 'driver2@busbuddy.local', role: 'DRIVER' };
     }
     throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
   },

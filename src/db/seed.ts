@@ -23,6 +23,15 @@ export async function seedDevelopmentData(pool = getPostgresPool()): Promise<See
   };
 
   await withTransaction(async (client) => {
+    await client.query("DELETE FROM current_bus_locations WHERE trip_id = 'trip_demo_1'");
+    await client.query("DELETE FROM location_history WHERE trip_id = 'trip_demo_1'");
+    await client.query("DELETE FROM trips WHERE trip_id = 'trip_demo_1' OR driver_id = 'driver_demo_1'");
+    await client.query("DELETE FROM driver_assignments WHERE driver_id = 'driver_demo_1'");
+    await client.query("DELETE FROM drivers WHERE driver_id = 'driver_demo_1'");
+    await client.query("DELETE FROM auth_credentials WHERE user_id = 'user_driver_demo_1'");
+    await client.query("DELETE FROM auth_sessions WHERE user_id = 'user_driver_demo_1'");
+    await client.query("DELETE FROM users WHERE user_id = 'user_driver_demo_1' OR email = 'driver@example.edu'");
+
     for (const route of seedRoutes) {
       await client.query(
         `
@@ -57,7 +66,7 @@ export async function seedDevelopmentData(pool = getPostgresPool()): Promise<See
 
     for (const driver of seedDrivers) {
       const userId = `user_${driver.driverId}`;
-      const email = driver.driverId === 'driver_demo_1' ? 'driver@example.edu' : `${driver.driverId}@busbuddy.local`;
+      const account = driverAccount(driver.driverId);
       await client.query(
         `
           INSERT INTO users(user_id, email, role, active)
@@ -68,9 +77,9 @@ export async function seedDevelopmentData(pool = getPostgresPool()): Promise<See
               active = true,
               updated_at = now()
         `,
-        [userId, email],
+        [userId, account.email],
       );
-      const credential = await hashPassword(userId, 'password123');
+      const credential = await hashPassword(userId, account.password);
       await client.query(
         `
           INSERT INTO auth_credentials(
@@ -168,4 +177,25 @@ export async function seedDevelopmentData(pool = getPostgresPool()): Promise<See
   }, pool);
 
   return result;
+}
+
+function driverAccount(driverId: string): { email: string; password: string } {
+  if (driverId === 'driver_1') {
+    return {
+      email: process.env.SEED_DRIVER_1_EMAIL ?? 'driver1@busbuddy.local',
+      password: process.env.SEED_DRIVER_1_PASSWORD ?? 'ChangeMeDriver1!',
+    };
+  }
+
+  if (driverId === 'driver_2') {
+    return {
+      email: process.env.SEED_DRIVER_2_EMAIL ?? 'driver2@busbuddy.local',
+      password: process.env.SEED_DRIVER_2_PASSWORD ?? 'ChangeMeDriver2!',
+    };
+  }
+
+  return {
+    email: `${driverId}@busbuddy.local`,
+    password: process.env.SEED_DRIVER_PASSWORD ?? 'ChangeMeDriver!',
+  };
 }
