@@ -192,6 +192,30 @@ apiV1Router.get(
 );
 
 apiV1Router.post(
+  '/drivers/me/location',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (req.principal?.role !== 'DRIVER') {
+      res.status(403).json({ error: { code: 'DRIVER_ROLE_REQUIRED', message: 'Driver role is required.' } });
+      return;
+    }
+
+    const rawPayload = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const busId = typeof rawPayload.busId === 'string' ? rawPayload.busId : '';
+    const driver = await services.drivers.getForUser(req.principal.subjectId);
+
+    await services.buses.get(busId);
+    await services.assignments.validateDriverBusAssignment(driver.driverId, busId);
+
+    const location = await services.locations.updateFromDriverRealtime({
+      ...rawPayload,
+      driverId: driver.driverId,
+    });
+    res.status(201).json(dataResponse(location));
+  }),
+);
+
+apiV1Router.post(
   '/trips/start',
   requireAuth(authVerifier),
   asyncHandler(async (req, res) => {

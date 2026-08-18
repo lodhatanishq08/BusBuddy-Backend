@@ -301,6 +301,57 @@ describe('WebSocket foundation transport', () => {
     await closeSocket(student);
   });
 
+  it('accepts authenticated Driver REST location upload and broadcasts to Student clients', async () => {
+    const { httpUrl, wsUrl } = await startTestServer();
+    const student = new WebSocket(`${wsUrl}/ws`);
+    const studentMessages: RealtimeEnvelope[] = [];
+
+    student.on('message', (data) => {
+      studentMessages.push(JSON.parse(data.toString()) as RealtimeEnvelope);
+    });
+
+    await openSocket(student);
+    student.send(JSON.stringify(envelope('client_hello', 'student-hello', { role: 'STUDENT', authToken: 'student-token' })));
+    await waitFor(() => studentMessages.some((message) => message.type === 'ack'));
+
+    await request(httpUrl)
+      .post('/api/v1/drivers/me/location')
+      .set('Authorization', 'Bearer driver-demo-token')
+      .send({
+        busId: 'bus_9',
+        tripId: 'trip_android_rest_1',
+        latitude: 24.5854,
+        longitude: 73.7125,
+        accuracyMeters: 8.2,
+        speedMetersPerSecond: 9.6,
+        headingDegrees: 125.4,
+        recordedAt: '2026-08-17T12:30:14.900Z',
+      })
+      .expect(201);
+
+    await waitFor(() => studentMessages.some((message) => message.type === 'bus_location'));
+    expect(studentMessages.find((message) => message.type === 'bus_location')).toMatchObject({
+      payload: {
+        busId: 'bus_9',
+        tripId: 'trip_android_rest_1',
+        latitude: 24.5854,
+        longitude: 73.7125,
+        status: 'LIVE',
+      },
+    });
+
+    const locationResponse = await request(httpUrl).get('/api/v1/buses/bus_9/location').expect(200);
+    expect(locationResponse.body.data).toMatchObject({
+      busId: 'bus_9',
+      tripId: 'trip_android_rest_1',
+      latitude: 24.5854,
+      longitude: 73.7125,
+      status: 'LIVE',
+    });
+
+    await closeSocket(student);
+  });
+
   it('rejects invalid Driver coordinates without closing the server', async () => {
     const { wsUrl } = await startTestServer();
     const socket = new WebSocket(`${wsUrl}/ws`);
