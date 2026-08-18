@@ -96,6 +96,7 @@ function mapTrip(row: Record<string, unknown>): Trip {
     status: String(row.status) as TripStatus,
     startedAt: iso(row.started_at as Date | string) ?? '',
     endedAt: iso(row.ended_at as Date | string | null),
+    createdByDeviceId: row.created_by_device_id === null ? null : String(row.created_by_device_id),
   };
 }
 
@@ -127,7 +128,6 @@ function mapUser(row: Record<string, unknown>): User {
     email: String(row.email),
     role: String(row.role) as UserRole,
     active: Boolean(row.active),
-    legacyFirebaseUid: row.legacy_firebase_uid === null ? null : String(row.legacy_firebase_uid),
     createdAt: iso(row.created_at as Date | string) ?? '',
     updatedAt: iso(row.updated_at as Date | string) ?? '',
   };
@@ -202,6 +202,10 @@ export class PostgresDriverRepository implements DriverRepository {
   async findById(driverId: string): Promise<Driver | null> {
     return one(await this.db.query('SELECT * FROM drivers WHERE driver_id = $1', [driverId]), mapDriver);
   }
+
+  async findByUserId(userId: string): Promise<Driver | null> {
+    return one(await this.db.query('SELECT * FROM drivers WHERE user_id = $1', [userId]), mapDriver);
+  }
 }
 
 export class PostgresAssignmentRepository implements AssignmentRepository {
@@ -262,6 +266,44 @@ export class PostgresTripRepository implements TripRepository {
 
   async findActiveByBusId(busId: string): Promise<Trip | null> {
     return one(await this.db.query("SELECT * FROM trips WHERE bus_id = $1 AND status = 'ACTIVE'", [busId]), mapTrip);
+  }
+
+  async create(trip: Trip): Promise<Trip> {
+    const result = await this.db.query(
+      `
+        INSERT INTO trips(trip_id, bus_id, driver_id, route_id, status, started_at, ended_at, created_by_device_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        RETURNING *
+      `,
+      [
+        trip.tripId,
+        trip.busId,
+        trip.driverId,
+        trip.routeId,
+        trip.status,
+        trip.startedAt,
+        trip.endedAt,
+        trip.createdByDeviceId ?? null,
+      ],
+    );
+    return mapTrip(result.rows[0]);
+  }
+
+  async complete(tripId: string, endedAt: string): Promise<Trip | null> {
+    return one(
+      await this.db.query(
+        `
+          UPDATE trips
+          SET status = 'COMPLETED',
+              ended_at = $2,
+              updated_at = now()
+          WHERE trip_id = $1
+          RETURNING *
+        `,
+        [tripId, endedAt],
+      ),
+      mapTrip,
+    );
   }
 }
 
@@ -367,15 +409,14 @@ export class PostgresUserRepository implements UserRepository {
     userId: string;
     email: string;
     role: UserRole;
-    legacyFirebaseUid?: string | null;
   }): Promise<User> {
     const result = await this.db.query(
       `
-        INSERT INTO users(user_id, email, role, legacy_firebase_uid)
-        VALUES ($1, lower($2), $3, $4)
+        INSERT INTO users(user_id, email, role)
+        VALUES ($1, lower($2), $3)
         RETURNING *
       `,
-      [input.userId, input.email, input.role, input.legacyFirebaseUid ?? null],
+      [input.userId, input.email, input.role],
     );
     return mapUser(result.rows[0]);
   }

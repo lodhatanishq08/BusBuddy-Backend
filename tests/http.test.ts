@@ -135,8 +135,9 @@ describe('Phase 7A REST authentication bridge', () => {
 
     expect(response.body.data).toEqual({
       subjectId: 'student_test_1',
-      provider: 'firebase',
+      provider: 'busbuddy',
       email: 'student@example.edu',
+      role: 'STUDENT',
     });
   });
 });
@@ -144,13 +145,13 @@ describe('Phase 7A REST authentication bridge', () => {
 const testAuthVerifier: AuthVerifier = {
   async verifyIdToken(token) {
     if (token === 'student-token') {
-      return { subjectId: 'student_test_1', provider: 'firebase', email: 'student@example.edu' };
+      return { subjectId: 'student_test_1', provider: 'busbuddy', email: 'student@example.edu', role: 'STUDENT' };
     }
     if (token === 'driver-demo-token') {
-      return { subjectId: 'driver_demo_1', provider: 'firebase', email: 'driver@example.edu' };
+      return { subjectId: 'user_driver_demo_1', provider: 'busbuddy', email: 'driver@example.edu', role: 'DRIVER' };
     }
     if (token === 'driver-unassigned-token') {
-      return { subjectId: 'driver_unassigned_test', provider: 'firebase', email: 'driver2@example.edu' };
+      return { subjectId: 'user_driver_unassigned_test', provider: 'busbuddy', email: 'driver2@example.edu', role: 'DRIVER' };
     }
     throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
   },

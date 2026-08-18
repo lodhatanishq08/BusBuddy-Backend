@@ -13,7 +13,6 @@ export interface User {
   email: string;
   role: UserRole;
   active: boolean;
-  legacyFirebaseUid: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -93,6 +92,7 @@ export interface Trip {
   status: TripStatus;
   startedAt: string;
   endedAt: string | null;
+  createdByDeviceId?: string | null;
 }
 
 export type BusRealtimeStatus = 'LIVE' | 'STALE' | 'OFFLINE';

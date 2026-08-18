@@ -1,14 +1,15 @@
 # BusBuddy Backend
 
-IMPLEMENTED — Phase 7A backend realtime WebSocket pipeline with Firebase Auth bridge.
+IMPLEMENTED — BusBuddy-native PostgreSQL backend with REST auth and WebSocket realtime.
 
-This backend now supports authenticated migration-stage Driver Android and Student PWA WebSocket transports. Firebase Auth remains the identity provider, Firebase Realtime Database remains active as the safety/fallback path, and operational backend data is still in memory.
+This backend is the single API and realtime service for the Driver Android app and Student PWA. Authentication uses BusBuddy-native JWT access tokens and refresh cookies. Persistent production data uses PostgreSQL.
 
 ## Stack
 
 - Node.js
 - TypeScript
 - Express
+- PostgreSQL via `pg`
 - `ws`
 
 ## Setup
@@ -24,7 +25,7 @@ Create local environment values only if needed. Start from:
 cp .env.example .env
 ```
 
-Do not commit Firebase keys, MongoDB connection strings, passwords, tokens, or service-account credentials. Keep Firebase Admin service-account JSON outside Git or provide it through environment-managed secrets.
+Do not commit database URLs, passwords, JWT secrets, tokens, or other production credentials.
 
 ## Environment Variables
 
@@ -34,12 +35,14 @@ Variable names:
 - `PORT`
 - `HOST`
 - `CORS_ORIGINS`
+- `DATABASE_URL`
+- `REPOSITORY_MODE`
+- `JWT_SECRET`
+- `ACCESS_TOKEN_SECONDS`
+- `REFRESH_TOKEN_DAYS`
 - `BUS_STALE_AFTER_SECONDS`
 - `BUS_OFFLINE_AFTER_SECONDS`
 - `BUS_STATUS_SWEEP_SECONDS`
-- `FIREBASE_PROJECT_ID`
-- `FIREBASE_SERVICE_ACCOUNT_PATH`
-- `FIREBASE_SERVICE_ACCOUNT_JSON`
 - `ALLOW_DEV_AUTH_BYPASS`
 
 `CORS_ORIGINS` is a comma-separated list, for example:
@@ -48,13 +51,9 @@ Variable names:
 http://localhost:5173,http://127.0.0.1:5173
 ```
 
-`BUS_STALE_AFTER_SECONDS` and `BUS_OFFLINE_AFTER_SECONDS` are development defaults for current-location freshness. They are not final college production policy.
+Set `REPOSITORY_MODE=postgres` with `DATABASE_URL` in deployed environments. `REPOSITORY_MODE=memory` is for local smoke testing only.
 
-Firebase Admin credential options:
-
-- `FIREBASE_SERVICE_ACCOUNT_PATH` points to a local service-account JSON file.
-- `FIREBASE_SERVICE_ACCOUNT_JSON` contains the JSON payload directly for managed environments.
-- If neither is set, the backend attempts application default credentials.
+`BUS_STALE_AFTER_SECONDS` and `BUS_OFFLINE_AFTER_SECONDS` control current-location freshness.
 
 `ALLOW_DEV_AUTH_BYPASS=true` accepts `dev:<subjectId>` tokens for local scripts/tests only. Never enable it in production.
 
@@ -151,7 +150,7 @@ The WebSocket server is attached to the same HTTP server as Express.
 
 On connection, the server sends a contract-shaped `connection_ack`.
 
-Clients then register with authenticated migration-mode `client_hello` messages.
+Clients then register with authenticated `client_hello` messages.
 
 Student-like test client:
 
@@ -163,7 +162,7 @@ Student-like test client:
   "sentAt": "2026-08-17T00:00:00.000Z",
   "payload": {
     "role": "STUDENT",
-    "authToken": "firebase-id-token"
+    "authToken": "busbuddy-access-token"
   }
 }
 ```
@@ -178,14 +177,14 @@ Driver-like test client:
   "sentAt": "2026-08-17T00:00:00.000Z",
   "payload": {
     "role": "DRIVER",
-    "authToken": "firebase-id-token",
+    "authToken": "busbuddy-access-token",
     "driverId": "driver_demo_1",
     "busId": "bus_9"
   }
 }
 ```
 
-For local development scripts only, start with `ALLOW_DEV_AUTH_BYPASS=true` and use `dev:student_test_1` or `dev:driver_demo_1` as the `authToken`.
+For local development scripts only, start with `ALLOW_DEV_AUTH_BYPASS=true` and use `dev:student_test_1` or `dev:user_driver_demo_1` as the `authToken`.
 
 For local transport testing, send:
 
@@ -305,7 +304,7 @@ npm test
 
 ## Android Emulator and Phone Notes
 
-Android is in dual-write migration mode as of Phase 5.
+Android real flavor uses the BusBuddy backend for login, trip start/stop, and WebSocket location transport.
 
 Android emulator development uses:
 
@@ -324,26 +323,24 @@ The backend binds to `0.0.0.0` by default so LAN testing can be configured later
 Override the Android development URL without committing a personal LAN address:
 
 ```bash
-./gradlew assembleRealDebug -PbusbuddyWsUrl=ws://192.168.x.x:3000/ws
+./gradlew assembleRealDebug -PbusbuddyApiBaseUrl=http://192.168.x.x:3000 -PbusbuddyWsUrl=ws://192.168.x.x:3000/ws
 ```
 
 ## Development Seed Data
 
-Phase 3 uses in-memory seed records only:
+Local memory mode seed records:
 
 - buses: `bus_9`, `bus_10`, `bus_11`, `bus_12`, `bus_13`
 - driver: `driver_demo_1`
+- driver login: `driver@example.edu` / `password123` in local seeded/memory environments
 - assignment: `driver_demo_1` to `bus_9`
 - route: `route_demo_1`
 - stop: `stop_demo_1`
 - trip: `trip_demo_1`
 
-## Phase 6/7A Limitations
+## Current Limitations
 
-- No database is connected.
-- Firebase Auth is bridged, but final production auth migration is not complete.
-- Firebase remains active and unchanged as a fallback/comparison path.
 - The development location endpoint is not production-safe.
-- In-memory data disappears when the backend restarts.
+- In-memory mode data disappears when the backend restarts.
 - Android has no durable offline queue for backend WebSocket samples.
-- Production WSS/domain is not configured.
+- Production WSS/domain must be configured through your deployed backend URL.

@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { AppError, notFound } from '../domain/errors';
+import { AppError, badRequest, notFound } from '../domain/errors';
 import type { BusRealtimeStatus, CurrentBusLocation, DevelopmentLocationInput } from '../domain/models';
 import {
   assertCanonicalBusId,
@@ -48,6 +48,12 @@ class DriverService {
 
   async get(driverId: string) {
     const driver = await this.drivers.findById(driverId);
+    if (!driver) throw notFound('DRIVER_NOT_FOUND', 'Driver was not found.');
+    return driver;
+  }
+
+  async getForUser(userId: string) {
+    const driver = await this.drivers.findByUserId(userId);
     if (!driver) throw notFound('DRIVER_NOT_FOUND', 'Driver was not found.');
     return driver;
   }
@@ -120,6 +126,7 @@ class TripService {
   constructor(
     private readonly trips: TripRepository,
     private readonly buses: BusRepository,
+    private readonly drivers: DriverRepository,
   ) {}
 
   list() {
@@ -141,6 +148,50 @@ class TripService {
     if (!trip) throw notFound('TRIP_NOT_FOUND', 'Active trip was not found for this bus.');
 
     return trip;
+  }
+
+  async startForDriver(userId: string, rawPayload: unknown) {
+    const payload = rawPayload && typeof rawPayload === 'object' ? (rawPayload as Record<string, unknown>) : {};
+    const busId = typeof payload.busId === 'string' ? payload.busId : '';
+    const deviceId = typeof payload.deviceId === 'string' ? payload.deviceId : null;
+    assertCanonicalBusId(busId);
+
+    const [driver, bus] = await Promise.all([this.drivers.findByUserId(userId), this.buses.findById(busId)]);
+    if (!driver) throw notFound('DRIVER_NOT_FOUND', 'Driver was not found.');
+    if (!driver.active) throw new AppError(403, 'DRIVER_DISABLED', 'Driver account is disabled.');
+    if (!bus) throw notFound('BUS_NOT_FOUND', 'Bus was not found.');
+
+    const existing = await this.trips.findActiveByBusId(busId);
+    if (existing) {
+      if (existing.driverId === driver.driverId) return existing;
+      throw new AppError(409, 'BUS_ALREADY_ACTIVE', 'Bus already has an active trip.');
+    }
+
+    return this.trips.create({
+      tripId: `trip_${randomUUID()}`,
+      busId,
+      driverId: driver.driverId,
+      routeId: bus.routeId ?? 'ROUTE-CURRENT',
+      status: 'ACTIVE',
+      startedAt: nowIso(),
+      endedAt: null,
+      createdByDeviceId: deviceId,
+    });
+  }
+
+  async stopForDriver(userId: string, tripId: string) {
+    if (!tripId.startsWith('trip_')) throw badRequest('INVALID_TRIP_ID', 'Trip ID is invalid.');
+    const driver = await this.drivers.findByUserId(userId);
+    if (!driver) throw notFound('DRIVER_NOT_FOUND', 'Driver was not found.');
+
+    const trip = await this.trips.findById(tripId);
+    if (!trip) throw notFound('TRIP_NOT_FOUND', 'Trip was not found.');
+    if (trip.driverId !== driver.driverId) throw new AppError(403, 'FORBIDDEN', 'Driver cannot stop this trip.');
+    if (trip.status !== 'ACTIVE') return trip;
+
+    const completed = await this.trips.complete(tripId, nowIso());
+    if (!completed) throw notFound('TRIP_NOT_FOUND', 'Trip was not found.');
+    return completed;
   }
 }
 
@@ -300,7 +351,7 @@ export function createDomainServices(repositories: DomainRepositories, events: L
     assignments: new AssignmentService(repositories.assignments, repositories.drivers),
     routes: new RouteService(repositories.routes),
     stops: new StopService(repositories.stops),
-    trips: new TripService(repositories.trips, repositories.buses),
+    trips: new TripService(repositories.trips, repositories.buses, repositories.drivers),
     locations: new LocationService(
       repositories.buses,
       repositories.trips,

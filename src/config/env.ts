@@ -17,7 +17,7 @@ function parsePort(value: string | undefined): number {
 function parseOrigins(value: string | undefined): string[] {
   return (value ?? 'http://localhost:5173,http://127.0.0.1:5173')
     .split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 }
 
@@ -51,10 +51,6 @@ export const env = {
   accessTokenSeconds: parsePositiveInteger(process.env.ACCESS_TOKEN_SECONDS, defaultAccessTokenSeconds),
   refreshTokenDays: parsePositiveInteger(process.env.REFRESH_TOKEN_DAYS, defaultRefreshTokenDays),
   authProvider: process.env.AUTH_PROVIDER ?? 'busbuddy',
-  legacyFirebaseAuthEnabled: parseBoolean(process.env.LEGACY_FIREBASE_AUTH_ENABLED, true),
-  firebaseProjectId: process.env.FIREBASE_PROJECT_ID,
-  firebaseServiceAccountPath: process.env.FIREBASE_SERVICE_ACCOUNT_PATH,
-  firebaseServiceAccountJson: process.env.FIREBASE_SERVICE_ACCOUNT_JSON,
   allowDevAuthBypass: parseBoolean(process.env.ALLOW_DEV_AUTH_BYPASS, false),
 };
 

@@ -22,6 +22,7 @@ export interface BusRepository {
 export interface DriverRepository {
   list(): Promise<Driver[]>;
   findById(driverId: string): Promise<Driver | null>;
+  findByUserId(userId: string): Promise<Driver | null>;
 }
 
 export interface AssignmentRepository {
@@ -43,6 +44,8 @@ export interface TripRepository {
   list(): Promise<Trip[]>;
   findById(tripId: string): Promise<Trip | null>;
   findActiveByBusId(busId: string): Promise<Trip | null>;
+  create(trip: Trip): Promise<Trip>;
+  complete(tripId: string, endedAt: string): Promise<Trip | null>;
 }
 
 export interface CurrentLocationRepository {
@@ -63,7 +66,6 @@ export interface UserRepository {
     userId: string;
     email: string;
     role: UserRole;
-    legacyFirebaseUid?: string | null;
   }): Promise<User>;
 }
 

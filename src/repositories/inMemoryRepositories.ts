@@ -1,3 +1,4 @@
+import { scryptSync } from 'crypto';
 import type {
   AuthCredential,
   AuthSession,
@@ -49,7 +50,11 @@ export class InMemoryBusRepository implements BusRepository {
 }
 
 export class InMemoryDriverRepository implements DriverRepository {
-  private readonly drivers = new Map(seedDrivers.map((driver) => [driver.driverId, driver]));
+  private readonly drivers: Map<string, Driver>;
+
+  constructor(drivers: Driver[] = seedDrivers) {
+    this.drivers = new Map(drivers.map((driver) => [driver.driverId, driver]));
+  }
 
   async list(): Promise<Driver[]> {
     return [...this.drivers.values()];
@@ -58,10 +63,18 @@ export class InMemoryDriverRepository implements DriverRepository {
   async findById(driverId: string): Promise<Driver | null> {
     return this.drivers.get(driverId) ?? null;
   }
+
+  async findByUserId(userId: string): Promise<Driver | null> {
+    return [...this.drivers.values()].find((driver) => driver.userId === userId) ?? null;
+  }
 }
 
 export class InMemoryAssignmentRepository implements AssignmentRepository {
-  private readonly assignments = [...seedAssignments];
+  private readonly assignments: DriverAssignment[];
+
+  constructor(assignments: DriverAssignment[] = seedAssignments) {
+    this.assignments = [...assignments];
+  }
 
   async list(): Promise<DriverAssignment[]> {
     return [...this.assignments];
@@ -116,6 +129,19 @@ export class InMemoryTripRepository implements TripRepository {
   async findActiveByBusId(busId: string): Promise<Trip | null> {
     return [...this.trips.values()].find((trip) => trip.busId === busId && trip.status === 'ACTIVE') ?? null;
   }
+
+  async create(trip: Trip): Promise<Trip> {
+    this.trips.set(trip.tripId, trip);
+    return trip;
+  }
+
+  async complete(tripId: string, endedAt: string): Promise<Trip | null> {
+    const trip = this.trips.get(tripId);
+    if (!trip) return null;
+    const completed: Trip = { ...trip, status: 'COMPLETED', endedAt };
+    this.trips.set(tripId, completed);
+    return completed;
+  }
 }
 
 export class InMemoryCurrentLocationRepository implements CurrentLocationRepository {
@@ -153,7 +179,11 @@ export class InMemoryLocationHistoryRepository implements LocationHistoryReposit
 }
 
 export class InMemoryUserRepository implements UserRepository {
-  private readonly users = new Map<string, User>();
+  private readonly users: Map<string, User>;
+
+  constructor(users: User[] = []) {
+    this.users = new Map(users.map((user) => [user.userId, user]));
+  }
 
   async findById(userId: string): Promise<User | null> {
     return this.users.get(userId) ?? null;
@@ -168,7 +198,6 @@ export class InMemoryUserRepository implements UserRepository {
     userId: string;
     email: string;
     role: User['role'];
-    legacyFirebaseUid?: string | null;
   }): Promise<User> {
     const now = new Date().toISOString();
     const user: User = {
@@ -176,7 +205,6 @@ export class InMemoryUserRepository implements UserRepository {
       email: input.email.toLowerCase(),
       role: input.role,
       active: true,
-      legacyFirebaseUid: input.legacyFirebaseUid ?? null,
       createdAt: now,
       updatedAt: now,
     };
@@ -186,7 +214,11 @@ export class InMemoryUserRepository implements UserRepository {
 }
 
 export class InMemoryAuthCredentialRepository implements AuthCredentialRepository {
-  private readonly credentials = new Map<string, AuthCredential>();
+  private readonly credentials: Map<string, AuthCredential>;
+
+  constructor(credentials: AuthCredential[] = []) {
+    this.credentials = new Map(credentials.map((credential) => [credential.userId, credential]));
+  }
 
   async findByUserId(userId: string): Promise<AuthCredential | null> {
     return this.credentials.get(userId) ?? null;
@@ -304,19 +336,60 @@ export class InMemoryStudentRepository implements StudentRepository {
 }
 
 export function createInMemoryRepositories(): DomainRepositories {
-  const users = new InMemoryUserRepository();
+  const demoDriverUserId = 'user_driver_demo_1';
+  const unassignedDriverUserId = 'user_driver_unassigned_test';
+  const users = new InMemoryUserRepository([
+    {
+      userId: demoDriverUserId,
+      email: 'driver@example.edu',
+      role: 'DRIVER',
+      active: true,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+    {
+      userId: unassignedDriverUserId,
+      email: 'driver2@example.edu',
+      role: 'DRIVER',
+      active: true,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+  ]);
+  const driverPasswordSalt = 'busbuddy-demo-driver-salt';
 
   return {
     buses: new InMemoryBusRepository(),
-    drivers: new InMemoryDriverRepository(),
-    assignments: new InMemoryAssignmentRepository(),
+    drivers: new InMemoryDriverRepository([
+      { ...seedDrivers[0], userId: demoDriverUserId },
+      { driverId: 'driver_unassigned_test', userId: unassignedDriverUserId, displayName: 'Second Test Driver', active: true },
+    ]),
+    assignments: new InMemoryAssignmentRepository([
+      ...seedAssignments,
+      {
+        driverId: 'driver_unassigned_test',
+        busId: 'bus_10',
+        assignedAt: new Date().toISOString(),
+        active: true,
+      },
+    ]),
     routes: new InMemoryRouteRepository(),
     stops: new InMemoryStopRepository(),
     trips: new InMemoryTripRepository(),
     currentLocations: new InMemoryCurrentLocationRepository(),
     locationHistory: new InMemoryLocationHistoryRepository(),
     users,
-    authCredentials: new InMemoryAuthCredentialRepository(),
+    authCredentials: new InMemoryAuthCredentialRepository([
+      {
+        userId: demoDriverUserId,
+        passwordSalt: driverPasswordSalt,
+        passwordHash: scryptSync('password123', driverPasswordSalt, 64, { N: 16384, r: 8, p: 1 }).toString('base64url'),
+        scryptN: 16384,
+        scryptR: 8,
+        scryptP: 1,
+        keyLength: 64,
+      },
+    ]),
     authSessions: new InMemoryAuthSessionRepository(),
     students: new InMemoryStudentRepository(users),
   };

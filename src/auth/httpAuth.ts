@@ -1,6 +1,5 @@
 import type { RequestHandler } from 'express';
 import { AppError } from '../domain/errors';
-import { firebaseAuthVerifier } from './firebaseAuthVerifier';
 import type { AuthenticatedPrincipal, AuthVerifier } from './principal';
 
 declare module 'express-serve-static-core' {
@@ -9,7 +8,7 @@ declare module 'express-serve-static-core' {
   }
 }
 
-export function requireAuth(authVerifier: AuthVerifier = firebaseAuthVerifier): RequestHandler {
+export function requireAuth(authVerifier: AuthVerifier): RequestHandler {
   return async (req, _res, next) => {
     try {
       const token = parseBearerToken(req.headers.authorization);

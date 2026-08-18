@@ -1,10 +1,11 @@
 import { randomUUID } from 'crypto';
 import { AppError, badRequest, notFound } from '../../domain/errors';
-import type { AuthSession, StudentProfile, User, UserRole } from '../../domain/models';
+import type { AuthSession, Driver, StudentProfile, User, UserRole } from '../../domain/models';
 import { env } from '../../config/env';
 import type {
   AuthCredentialRepository,
   AuthSessionRepository,
+  DriverRepository,
   StudentRepository,
   UserRepository,
 } from '../../repositories/interfaces';
@@ -17,6 +18,7 @@ export interface NativeAuthRepositories {
   credentials: AuthCredentialRepository;
   sessions: AuthSessionRepository;
   students: StudentRepository;
+  drivers: DriverRepository;
 }
 
 export interface AuthTokenPair {
@@ -29,6 +31,7 @@ export interface AuthTokenPair {
 export interface AuthResult {
   user: User;
   student?: StudentProfile;
+  driver?: Driver;
   tokens: AuthTokenPair;
 }
 
@@ -127,10 +130,12 @@ export class NativeAuthService {
     }
 
     const student = user.role === 'STUDENT' ? await this.repositories.students.findByUserId(user.userId) : undefined;
+    const driver = user.role === 'DRIVER' ? await this.repositories.drivers.findByUserId(user.userId) : undefined;
 
     return {
       user,
       student: student ?? undefined,
+      driver: driver ?? undefined,
       tokens: await this.createSessionTokens(user),
     };
   }
@@ -149,10 +154,12 @@ export class NativeAuthService {
 
     await this.repositories.sessions.revoke(session.sessionId, new Date().toISOString());
     const student = user.role === 'STUDENT' ? await this.repositories.students.findByUserId(user.userId) : undefined;
+    const driver = user.role === 'DRIVER' ? await this.repositories.drivers.findByUserId(user.userId) : undefined;
 
     return {
       user,
       student: student ?? undefined,
+      driver: driver ?? undefined,
       tokens: await this.createSessionTokens(user),
     };
   }

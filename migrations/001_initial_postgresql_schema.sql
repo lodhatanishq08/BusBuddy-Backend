@@ -11,11 +11,9 @@ CREATE TABLE IF NOT EXISTS users (
   email text NOT NULL,
   role text NOT NULL CHECK (role IN ('STUDENT', 'DRIVER', 'ADMIN')),
   active boolean NOT NULL DEFAULT true,
-  legacy_firebase_uid text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (lower(email)),
-  UNIQUE (legacy_firebase_uid)
+  UNIQUE (lower(email))
 );
 
 CREATE TABLE IF NOT EXISTS auth_credentials (

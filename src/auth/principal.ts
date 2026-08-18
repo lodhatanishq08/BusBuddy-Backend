@@ -1,6 +1,6 @@
 import type { UserRole } from '../domain/models';
 
-export type PrincipalProvider = 'firebase' | 'dev-bypass' | 'busbuddy';
+export type PrincipalProvider = 'dev-bypass' | 'busbuddy';
 
 export interface AuthenticatedPrincipal {
   subjectId: string;

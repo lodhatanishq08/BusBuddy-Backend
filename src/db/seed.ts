@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { hashPassword } from '../auth/native/password';
 import { seedAssignments, seedBuses, seedDrivers, seedRoutes, seedStops, seedTrips } from '../domain/seedData';
 import { getPostgresPool, withTransaction } from './pool';
 
@@ -55,16 +56,57 @@ export async function seedDevelopmentData(pool = getPostgresPool()): Promise<See
     }
 
     for (const driver of seedDrivers) {
+      const userId = `user_${driver.driverId}`;
+      const email = driver.driverId === 'driver_demo_1' ? 'driver@example.edu' : `${driver.driverId}@busbuddy.local`;
       await client.query(
         `
-          INSERT INTO drivers(driver_id, display_name, active)
-          VALUES ($1, $2, $3)
+          INSERT INTO users(user_id, email, role, active)
+          VALUES ($1, $2, 'DRIVER', true)
+          ON CONFLICT (user_id) DO UPDATE
+          SET email = EXCLUDED.email,
+              role = 'DRIVER',
+              active = true,
+              updated_at = now()
+        `,
+        [userId, email],
+      );
+      const credential = await hashPassword(userId, 'password123');
+      await client.query(
+        `
+          INSERT INTO auth_credentials(
+            user_id, password_hash, password_salt, scrypt_n, scrypt_r, scrypt_p, key_length
+          )
+          VALUES ($1, $2, $3, $4, $5, $6, $7)
+          ON CONFLICT (user_id) DO UPDATE
+          SET password_hash = EXCLUDED.password_hash,
+              password_salt = EXCLUDED.password_salt,
+              scrypt_n = EXCLUDED.scrypt_n,
+              scrypt_r = EXCLUDED.scrypt_r,
+              scrypt_p = EXCLUDED.scrypt_p,
+              key_length = EXCLUDED.key_length,
+              updated_at = now()
+        `,
+        [
+          credential.userId,
+          credential.passwordHash,
+          credential.passwordSalt,
+          credential.scryptN,
+          credential.scryptR,
+          credential.scryptP,
+          credential.keyLength,
+        ],
+      );
+      await client.query(
+        `
+          INSERT INTO drivers(driver_id, user_id, display_name, active)
+          VALUES ($1, $2, $3, $4)
           ON CONFLICT (driver_id) DO UPDATE
-          SET display_name = EXCLUDED.display_name,
+          SET user_id = EXCLUDED.user_id,
+              display_name = EXCLUDED.display_name,
               active = EXCLUDED.active,
               updated_at = now()
         `,
-        [driver.driverId, driver.displayName, driver.active],
+        [driver.driverId, userId, driver.displayName, driver.active],
       );
       result.drivers += 1;
     }

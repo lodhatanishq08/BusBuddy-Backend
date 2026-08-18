@@ -1,6 +1,5 @@
 import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
-import { firebaseAuthVerifier } from '../auth/firebaseAuthVerifier';
 import type { AuthenticatedPrincipal, AuthVerifier } from '../auth/principal';
 import { env } from '../config/env';
 import { AppError } from '../domain/errors';
@@ -34,7 +33,11 @@ export interface WebSocketRuntime {
 }
 
 export function attachWebSocketServer(httpServer: Server, options: WebSocketOptions = {}): WebSocketRuntime {
-  const authVerifier = options.authVerifier ?? firebaseAuthVerifier;
+  if (!options.authVerifier) {
+    throw new Error('WebSocket authVerifier is required.');
+  }
+
+  const authVerifier = options.authVerifier;
   const services = options.services ?? domainServices;
   const clients = new Set<WebSocket>();
   const connections = new Map<WebSocket, ConnectionContext>();
@@ -216,7 +219,12 @@ async function handleClientHello(
     throw new AppError(400, 'INVALID_MESSAGE', 'Driver client_hello requires driverId.');
   }
 
-  if (driverId !== principal.subjectId) {
+  if (principal.role !== 'DRIVER') {
+    throw new AppError(403, 'FORBIDDEN', 'Driver WebSocket registration requires a Driver account.');
+  }
+
+  const driver = await services.drivers.get(driverId);
+  if (driver.userId !== principal.subjectId) {
     throw new AppError(403, 'FORBIDDEN', 'Driver identity must match the authenticated principal.');
   }
 

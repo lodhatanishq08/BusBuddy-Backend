@@ -1,7 +1,6 @@
 import cors from 'cors';
 import express from 'express';
 import type { AuthVerifier } from './auth/principal';
-import { createCompositeAuthVerifier } from './auth/compositeAuthVerifier';
 import type { NativeAuthService } from './auth/native/nativeAuthService';
 import { createNativeAuthService } from './auth/native/nativeAuthService';
 import { env } from './config/env';
@@ -30,8 +29,9 @@ export function createApp(options: AppOptions = {}) {
       credentials: repositories.authCredentials,
       sessions: repositories.authSessions,
       students: repositories.students,
+      drivers: repositories.drivers,
     });
-  const authVerifier = options.authVerifier ?? createCompositeAuthVerifier(nativeAuthService.createVerifier());
+  const authVerifier = options.authVerifier ?? nativeAuthService.createVerifier();
 
   app.disable('x-powered-by');
 

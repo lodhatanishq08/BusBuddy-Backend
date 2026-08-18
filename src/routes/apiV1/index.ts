@@ -22,6 +22,7 @@ function createDefaultOptions(): Required<ApiV1RouterOptions> {
     credentials: repositories.authCredentials,
     sessions: repositories.authSessions,
     students: repositories.students,
+    drivers: repositories.drivers,
   });
 
   return {
@@ -61,6 +62,7 @@ function authBody(
   return {
     user: result.user,
     student: result.student,
+    driver: result.driver,
     accessToken: result.tokens.accessToken,
     accessTokenExpiresInSeconds: result.tokens.accessTokenExpiresInSeconds,
     refreshTokenExpiresAt: result.tokens.refreshTokenExpiresAt,
@@ -158,6 +160,55 @@ apiV1Router.patch(
       return;
     }
     res.json(dataResponse(await services.students.updatePreferences(req.principal.subjectId, req.body ?? {})));
+  }),
+);
+
+apiV1Router.get(
+  '/drivers/me',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (req.principal?.role !== 'DRIVER') {
+      res.status(403).json({ error: { code: 'DRIVER_ROLE_REQUIRED', message: 'Driver role is required.' } });
+      return;
+    }
+    res.json(dataResponse(await services.drivers.getForUser(req.principal.subjectId)));
+  }),
+);
+
+apiV1Router.get(
+  '/drivers/me/assignment',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (req.principal?.role !== 'DRIVER') {
+      res.status(403).json({ error: { code: 'DRIVER_ROLE_REQUIRED', message: 'Driver role is required.' } });
+      return;
+    }
+    const driver = await services.drivers.getForUser(req.principal.subjectId);
+    res.json(dataResponse(await services.assignments.getActiveForDriver(driver.driverId)));
+  }),
+);
+
+apiV1Router.post(
+  '/trips/start',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (req.principal?.role !== 'DRIVER') {
+      res.status(403).json({ error: { code: 'DRIVER_ROLE_REQUIRED', message: 'Driver role is required.' } });
+      return;
+    }
+    res.status(201).json(dataResponse(await services.trips.startForDriver(req.principal.subjectId, req.body ?? {})));
+  }),
+);
+
+apiV1Router.post(
+  '/trips/:tripId/stop',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (req.principal?.role !== 'DRIVER') {
+      res.status(403).json({ error: { code: 'DRIVER_ROLE_REQUIRED', message: 'Driver role is required.' } });
+      return;
+    }
+    res.json(dataResponse(await services.trips.stopForDriver(req.principal.subjectId, pathParam(req.params, 'tripId'))));
   }),
 );
 

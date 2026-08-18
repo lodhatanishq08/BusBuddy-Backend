@@ -1,6 +1,5 @@
 import { createServer } from 'node:http';
 import { createApp } from './app';
-import { createCompositeAuthVerifier } from './auth/compositeAuthVerifier';
 import { createNativeAuthService } from './auth/native/nativeAuthService';
 import { env } from './config/env';
 import { createRepositories } from './repositories/repositoryFactory';
@@ -15,8 +14,9 @@ const nativeAuthService = createNativeAuthService({
   credentials: repositories.authCredentials,
   sessions: repositories.authSessions,
   students: repositories.students,
+  drivers: repositories.drivers,
 });
-const authVerifier = createCompositeAuthVerifier(nativeAuthService.createVerifier());
+const authVerifier = nativeAuthService.createVerifier();
 const app = createApp({ repositories, services, nativeAuthService, authVerifier });
 const httpServer = createServer(app);
 const websocketRuntime = attachWebSocketServer(httpServer, { authVerifier, services });
