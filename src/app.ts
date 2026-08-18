@@ -10,6 +10,7 @@ import type { DomainRepositories } from './repositories/interfaces';
 import { createApiV1Router } from './routes/apiV1';
 import { healthRouter } from './routes/health';
 import { createDomainServices, type DomainServices } from './services/domainServices';
+import { logger } from './utils/logger';
 
 export interface AppOptions {
   authVerifier?: AuthVerifier;
@@ -49,6 +50,18 @@ export function createApp(options: AppOptions = {}) {
     }),
   );
   app.use(express.json({ limit: '1mb' }));
+  app.use((req, res, next) => {
+    const startedAt = Date.now();
+    res.on('finish', () => {
+      logger.info('HTTP request completed', {
+        method: req.method,
+        path: req.path,
+        statusCode: res.statusCode,
+        durationMs: Date.now() - startedAt,
+      });
+    });
+    next();
+  });
 
   app.use(healthRouter);
   app.use('/api/v1', createApiV1Router({ authVerifier, nativeAuthService, services }));
