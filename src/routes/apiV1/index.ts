@@ -43,15 +43,17 @@ function parseCookie(header: string | undefined, name: string): string | undefin
 function setRefreshCookie(res: { setHeader(name: string, value: string): void }, refreshToken: string, expiresAt: string) {
   const maxAge = Math.max(0, Math.floor((Date.parse(expiresAt) - Date.now()) / 1000));
   const secure = isProduction ? '; Secure' : '';
+  const sameSite = isProduction ? 'None' : 'Lax';
   res.setHeader(
     'Set-Cookie',
-    `${refreshCookieName}=${encodeURIComponent(refreshToken)}; HttpOnly; Path=/api/v1/auth; SameSite=Lax; Max-Age=${maxAge}${secure}`,
+    `${refreshCookieName}=${encodeURIComponent(refreshToken)}; HttpOnly; Path=/api/v1/auth; SameSite=${sameSite}; Max-Age=${maxAge}${secure}`,
   );
 }
 
 function clearRefreshCookie(res: { setHeader(name: string, value: string): void }) {
   const secure = isProduction ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `${refreshCookieName}=; HttpOnly; Path=/api/v1/auth; SameSite=Lax; Max-Age=0${secure}`);
+  const sameSite = isProduction ? 'None' : 'Lax';
+  res.setHeader('Set-Cookie', `${refreshCookieName}=; HttpOnly; Path=/api/v1/auth; SameSite=${sameSite}; Max-Age=0${secure}`);
 }
 
 function authBody(
