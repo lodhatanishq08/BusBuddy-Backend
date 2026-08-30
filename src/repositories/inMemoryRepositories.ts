@@ -2,8 +2,11 @@ import { scryptSync } from 'crypto';
 import type {
   AuthCredential,
   AuthSession,
+  AssignmentPreset,
   Bus,
   BusRoute,
+  BusSchedule,
+  BusShift,
   CurrentBusLocation,
   Driver,
   DriverAssignment,
@@ -23,9 +26,11 @@ import {
 } from '../domain/seedData';
 import type {
   AssignmentRepository,
+  AssignmentPresetRepository,
   AuthCredentialRepository,
   AuthSessionRepository,
   BusRepository,
+  ScheduleRepository,
   CurrentLocationRepository,
   DriverRepository,
   DomainRepositories,
@@ -47,6 +52,24 @@ export class InMemoryBusRepository implements BusRepository {
   async findById(busId: string): Promise<Bus | null> {
     return this.buses.get(busId) ?? null;
   }
+
+  async create(input: {
+    busId: string;
+    displayNumber: string;
+    displayName: string;
+    routeId?: string | null;
+    active?: boolean;
+  }): Promise<Bus> {
+    const bus: Bus = {
+      busId: input.busId,
+      displayNumber: input.displayNumber,
+      displayName: input.displayName,
+      routeId: input.routeId ?? null,
+      active: input.active ?? true,
+    };
+    this.buses.set(bus.busId, bus);
+    return bus;
+  }
 }
 
 export class InMemoryDriverRepository implements DriverRepository {
@@ -67,6 +90,22 @@ export class InMemoryDriverRepository implements DriverRepository {
   async findByUserId(userId: string): Promise<Driver | null> {
     return [...this.drivers.values()].find((driver) => driver.userId === userId) ?? null;
   }
+
+  async create(input: {
+    driverId: string;
+    userId?: string | null;
+    displayName: string;
+    active?: boolean;
+  }): Promise<Driver> {
+    const driver: Driver = {
+      driverId: input.driverId,
+      userId: input.userId ?? null,
+      displayName: input.displayName,
+      active: input.active ?? true,
+    };
+    this.drivers.set(driver.driverId, driver);
+    return driver;
+  }
 }
 
 export class InMemoryAssignmentRepository implements AssignmentRepository {
@@ -82,6 +121,107 @@ export class InMemoryAssignmentRepository implements AssignmentRepository {
 
   async findActiveByDriverId(driverId: string): Promise<DriverAssignment | null> {
     return this.assignments.find((assignment) => assignment.driverId === driverId && assignment.active) ?? null;
+  }
+
+  async replaceActiveForShift(
+    shift: BusShift,
+    matches: Array<{ driverId: string; busId: string }>,
+    _updatedByUserId: string,
+  ): Promise<DriverAssignment[]> {
+    const now = new Date().toISOString();
+    for (const assignment of this.assignments) {
+      if ((assignment.shift ?? 'MORNING') === shift) {
+        assignment.active = false;
+      }
+    }
+
+    const nextAssignments = matches.map((match) => ({
+      driverId: match.driverId,
+      busId: match.busId,
+      shift,
+      assignedAt: now,
+      active: true,
+    }));
+    this.assignments.push(...nextAssignments);
+    return nextAssignments;
+  }
+}
+
+export class InMemoryScheduleRepository implements ScheduleRepository {
+  private readonly schedules = new Map<string, BusSchedule>();
+
+  async list(): Promise<BusSchedule[]> {
+    return [...this.schedules.values()];
+  }
+
+  async upsertMany(shift: BusShift, schedules: Array<{ busId: string; startTime: string | null }>): Promise<BusSchedule[]> {
+    const now = new Date().toISOString();
+    for (const schedule of schedules) {
+      const next: BusSchedule = {
+        busId: schedule.busId,
+        shift,
+        startTime: schedule.startTime,
+        active: schedule.startTime !== null,
+        updatedAt: now,
+      };
+      this.schedules.set(`${shift}:${schedule.busId}`, next);
+    }
+    return [...this.schedules.values()].filter((schedule) => schedule.shift === shift);
+  }
+
+  async clearMissingForShift(shift: BusShift, activeBusIds: string[]): Promise<BusSchedule[]> {
+    const now = new Date().toISOString();
+    const activeBusSet = new Set(activeBusIds);
+    for (const [key, schedule] of this.schedules) {
+      if (schedule.shift === shift && !activeBusSet.has(schedule.busId)) {
+        this.schedules.set(key, { ...schedule, startTime: null, active: false, updatedAt: now });
+      }
+    }
+    return [...this.schedules.values()].filter((schedule) => schedule.shift === shift);
+  }
+}
+
+export class InMemoryAssignmentPresetRepository implements AssignmentPresetRepository {
+  private readonly presets = new Map<string, AssignmentPreset>();
+
+  async list(): Promise<AssignmentPreset[]> {
+    return [...this.presets.values()];
+  }
+
+  async findById(presetId: string): Promise<AssignmentPreset | null> {
+    return this.presets.get(presetId) ?? null;
+  }
+
+  async create(input: {
+    presetId: string;
+    name: string;
+    shift: BusShift;
+    matches: Array<{ driverId: string; busId: string }>;
+  }): Promise<AssignmentPreset> {
+    const now = new Date().toISOString();
+    const preset: AssignmentPreset = {
+      presetId: input.presetId,
+      name: input.name,
+      shift: input.shift,
+      active: false,
+      matches: [...input.matches],
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.presets.set(preset.presetId, preset);
+    return preset;
+  }
+
+  async activate(presetId: string): Promise<AssignmentPreset | null> {
+    const preset = this.presets.get(presetId);
+    if (!preset) return null;
+    const now = new Date().toISOString();
+    for (const [id, existing] of this.presets) {
+      if (existing.shift === preset.shift) {
+        this.presets.set(id, { ...existing, active: id === presetId, updatedAt: now });
+      }
+    }
+    return this.presets.get(presetId) ?? null;
   }
 }
 
@@ -335,7 +475,7 @@ export class InMemoryStudentRepository implements StudentRepository {
   }
 }
 
-export function createInMemoryRepositories(): DomainRepositories {
+export function createInMemoryRepositories(options: { assignments?: DriverAssignment[] } = {}): DomainRepositories {
   const driverOneUserId = 'user_driver_1';
   const driverTwoUserId = 'user_driver_2';
   const users = new InMemoryUserRepository([
@@ -365,7 +505,9 @@ export function createInMemoryRepositories(): DomainRepositories {
       { ...seedDrivers[0], userId: driverOneUserId },
       { ...seedDrivers[1], userId: driverTwoUserId },
     ]),
-    assignments: new InMemoryAssignmentRepository(),
+    assignments: new InMemoryAssignmentRepository(options.assignments),
+    schedules: new InMemoryScheduleRepository(),
+    assignmentPresets: new InMemoryAssignmentPresetRepository(),
     routes: new InMemoryRouteRepository(),
     stops: new InMemoryStopRepository(),
     trips: new InMemoryTripRepository(),

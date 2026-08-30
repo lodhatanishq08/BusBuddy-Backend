@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { AppError } from '../src/domain/errors';
 import { createApp } from '../src/app';
 import type { AuthVerifier } from '../src/auth/principal';
+import { createDomainServices } from '../src/services/domainServices';
+import { createInMemoryRepositories } from '../src/repositories/inMemoryRepositories';
 
 describe('HTTP foundation endpoints', () => {
   const app = createApp({ authVerifier: testAuthVerifier });
@@ -29,7 +31,7 @@ describe('HTTP foundation endpoints', () => {
 });
 
 describe('Phase 3 REST domain endpoints', () => {
-  const app = createApp({ authVerifier: testAuthVerifier });
+  const app = createAssignedTestApp();
 
   it('returns canonical bus IDs from GET /api/v1/buses', async () => {
     const response = await request(app).get('/api/v1/buses').expect(200);
@@ -42,7 +44,8 @@ describe('Phase 3 REST domain endpoints', () => {
     expect(busIds).not.toContain('Bus 9');
   });
 
-  it('returns open bus selection for an unassigned Driver account', async () => {
+  it('rejects bus selection when a Driver has no active Admin assignment', async () => {
+    const unassignedApp = createApp({ authVerifier: testAuthVerifier });
     const response = await request(app)
       .get('/api/v1/drivers/me/assignment')
       .set('Authorization', 'Bearer driver-one-token')
@@ -52,9 +55,14 @@ describe('Phase 3 REST domain endpoints', () => {
       driverId: 'driver_1',
       busId: 'bus_9',
       active: true,
-      mode: 'OPEN_SELECTION',
-      allowedBusIds: ['bus_9', 'bus_10', 'bus_11', 'bus_12', 'bus_13'],
     });
+
+    const missingResponse = await request(unassignedApp)
+      .get('/api/v1/drivers/me/assignment')
+      .set('Authorization', 'Bearer driver-one-token')
+      .expect(404);
+
+    expect(missingResponse.body.error.code).toBe('ASSIGNMENT_NOT_FOUND');
   });
 
   it('returns one bus by canonical ID', async () => {
@@ -163,6 +171,103 @@ describe('Phase 7A REST authentication bridge', () => {
   });
 });
 
+describe('Admin operations', () => {
+  const app = createAssignedTestApp();
+
+  it('requires Admin role for Admin dashboard', async () => {
+    const response = await request(app)
+      .get('/api/v1/admin/dashboard')
+      .set('Authorization', 'Bearer student-token')
+      .expect(403);
+
+    expect(response.body.error.code).toBe('ADMIN_ROLE_REQUIRED');
+  });
+
+  it('creates buses, drivers, schedules, and activates shift presets', async () => {
+    const busResponse = await request(app)
+      .post('/api/v1/admin/buses')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ displayNumber: '14' })
+      .expect(201);
+
+    expect(busResponse.body.data).toMatchObject({
+      busId: 'bus_14',
+      displayName: 'Bus 14',
+    });
+
+    const driverResponse = await request(app)
+      .post('/api/v1/admin/drivers')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ displayName: 'New Driver', email: 'new.driver@example.edu', password: 'new-driver-password' })
+      .expect(201);
+
+    const driverId = driverResponse.body.data.driverId;
+    expect(driverResponse.body.data).toMatchObject({
+      displayName: 'New Driver',
+      active: true,
+    });
+
+    await request(app)
+      .patch('/api/v1/admin/schedules')
+      .set('Authorization', 'Bearer admin-token')
+      .send({
+        shift: 'MORNING',
+        schedules: [
+          { busId: 'bus_9', startTime: '07:30' },
+          { busId: 'bus_14', startTime: '07:45' },
+        ],
+      })
+      .expect(200);
+
+    const presetResponse = await request(app)
+      .post('/api/v1/admin/assignment-presets')
+      .set('Authorization', 'Bearer admin-token')
+      .send({
+        name: 'Morning Main',
+        shift: 'MORNING',
+        matches: [{ busId: 'bus_14', driverId }],
+      })
+      .expect(201);
+
+    const presetId = presetResponse.body.data.presetId;
+    await request(app)
+      .post(`/api/v1/admin/assignment-presets/${presetId}/activate`)
+      .set('Authorization', 'Bearer admin-token')
+      .send({})
+      .expect(200);
+
+    const dashboardResponse = await request(app)
+      .get('/api/v1/admin/dashboard')
+      .set('Authorization', 'Bearer admin-token')
+      .expect(200);
+
+    expect(dashboardResponse.body.data.presets.find((preset: { presetId: string }) => preset.presetId === presetId)).toMatchObject({
+      active: true,
+      shift: 'MORNING',
+    });
+    expect(dashboardResponse.body.data.assignments).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          driverId,
+          busId: 'bus_14',
+          shift: 'MORNING',
+          active: true,
+        }),
+      ]),
+    );
+    expect(dashboardResponse.body.data.schedules).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          busId: 'bus_9',
+          shift: 'MORNING',
+          startTime: null,
+          active: false,
+        }),
+      ]),
+    );
+  });
+});
+
 const testAuthVerifier: AuthVerifier = {
   async verifyIdToken(token) {
     if (token === 'student-token') {
@@ -174,6 +279,28 @@ const testAuthVerifier: AuthVerifier = {
     if (token === 'driver-two-token') {
       return { subjectId: 'user_driver_2', provider: 'busbuddy', email: 'driver2@busbuddy.local', role: 'DRIVER' };
     }
+    if (token === 'admin-token') {
+      return { subjectId: 'user_admin_test', provider: 'busbuddy', email: 'admin@example.edu', role: 'ADMIN' };
+    }
     throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
   },
 };
+
+function createAssignedTestApp() {
+  const repositories = createInMemoryRepositories({
+    assignments: [
+      {
+        driverId: 'driver_1',
+        busId: 'bus_9',
+        shift: 'MORNING',
+        assignedAt: '2026-08-17T00:00:00.000Z',
+        active: true,
+      },
+    ],
+  });
+  return createApp({
+    authVerifier: testAuthVerifier,
+    repositories,
+    services: createDomainServices(repositories),
+  });
+}

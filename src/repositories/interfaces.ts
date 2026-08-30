@@ -1,8 +1,11 @@
 import type {
   AuthCredential,
   AuthSession,
+  AssignmentPreset,
   Bus,
   BusRoute,
+  BusSchedule,
+  BusShift,
   CurrentBusLocation,
   Driver,
   DriverAssignment,
@@ -17,17 +20,49 @@ import type {
 export interface BusRepository {
   list(): Promise<Bus[]>;
   findById(busId: string): Promise<Bus | null>;
+  create(input: {
+    busId: string;
+    displayNumber: string;
+    displayName: string;
+    routeId?: string | null;
+    active?: boolean;
+  }): Promise<Bus>;
 }
 
 export interface DriverRepository {
   list(): Promise<Driver[]>;
   findById(driverId: string): Promise<Driver | null>;
   findByUserId(userId: string): Promise<Driver | null>;
+  create(input: {
+    driverId: string;
+    userId?: string | null;
+    displayName: string;
+    active?: boolean;
+  }): Promise<Driver>;
 }
 
 export interface AssignmentRepository {
   list(): Promise<DriverAssignment[]>;
   findActiveByDriverId(driverId: string): Promise<DriverAssignment | null>;
+  replaceActiveForShift(shift: BusShift, matches: Array<{ driverId: string; busId: string }>, updatedByUserId: string): Promise<DriverAssignment[]>;
+}
+
+export interface ScheduleRepository {
+  list(): Promise<BusSchedule[]>;
+  upsertMany(shift: BusShift, schedules: Array<{ busId: string; startTime: string | null }>): Promise<BusSchedule[]>;
+  clearMissingForShift(shift: BusShift, activeBusIds: string[]): Promise<BusSchedule[]>;
+}
+
+export interface AssignmentPresetRepository {
+  list(): Promise<AssignmentPreset[]>;
+  findById(presetId: string): Promise<AssignmentPreset | null>;
+  create(input: {
+    presetId: string;
+    name: string;
+    shift: BusShift;
+    matches: Array<{ driverId: string; busId: string }>;
+  }): Promise<AssignmentPreset>;
+  activate(presetId: string): Promise<AssignmentPreset | null>;
 }
 
 export interface RouteRepository {
@@ -112,6 +147,8 @@ export interface DomainRepositories {
   buses: BusRepository;
   drivers: DriverRepository;
   assignments: AssignmentRepository;
+  schedules: ScheduleRepository;
+  assignmentPresets: AssignmentPresetRepository;
   routes: RouteRepository;
   stops: StopRepository;
   trips: TripRepository;

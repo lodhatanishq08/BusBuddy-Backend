@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth } from '../../auth/httpAuth';
 import { createNativeAuthService, type AuthResult, type NativeAuthService } from '../../auth/native/nativeAuthService';
 import type { AuthVerifier } from '../../auth/principal';
+import type { AuthenticatedPrincipal } from '../../auth/principal';
 import { isProduction } from '../../config/env';
 import { createInMemoryRepositories } from '../../repositories/inMemoryRepositories';
 import { createDomainServices, type DomainServices } from '../../services/domainServices';
@@ -74,6 +75,14 @@ function authBody(
   };
 }
 
+function requireAdminPrincipal(principal: AuthenticatedPrincipal | undefined, res: { status(code: number): { json(body: unknown): void } }) {
+  if (principal?.role !== 'ADMIN') {
+    res.status(403).json({ error: { code: 'ADMIN_ROLE_REQUIRED', message: 'Admin role is required.' } });
+    return null;
+  }
+  return principal;
+}
+
 export function createApiV1Router(options: ApiV1RouterOptions | AuthVerifier = {}) {
   const resolvedOptions =
     'verifyIdToken' in options
@@ -141,6 +150,61 @@ apiV1Router.get(
   requireAuth(authVerifier),
   asyncHandler(async (req, res) => {
     res.json(dataResponse(req.principal));
+  }),
+);
+
+apiV1Router.get(
+  '/admin/dashboard',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (!requireAdminPrincipal(req.principal, res)) return;
+    res.json(dataResponse(await services.admin.dashboard()));
+  }),
+);
+
+apiV1Router.post(
+  '/admin/buses',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (!requireAdminPrincipal(req.principal, res)) return;
+    res.status(201).json(dataResponse(await services.admin.createBus(req.body ?? {})));
+  }),
+);
+
+apiV1Router.post(
+  '/admin/drivers',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (!requireAdminPrincipal(req.principal, res)) return;
+    res.status(201).json(dataResponse(await services.admin.createDriver(req.body ?? {})));
+  }),
+);
+
+apiV1Router.patch(
+  '/admin/schedules',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (!requireAdminPrincipal(req.principal, res)) return;
+    res.json(dataResponse(await services.admin.saveSchedules(req.body ?? {})));
+  }),
+);
+
+apiV1Router.post(
+  '/admin/assignment-presets',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (!requireAdminPrincipal(req.principal, res)) return;
+    res.status(201).json(dataResponse(await services.admin.createPreset(req.body ?? {})));
+  }),
+);
+
+apiV1Router.post(
+  '/admin/assignment-presets/:presetId/activate',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    const principal = requireAdminPrincipal(req.principal, res);
+    if (!principal) return;
+    res.json(dataResponse(await services.admin.activatePreset(principal.subjectId, pathParam(req.params, 'presetId'))));
   }),
 );
 

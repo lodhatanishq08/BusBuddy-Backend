@@ -2,9 +2,12 @@ import type { Pool, PoolClient, QueryResult } from 'pg';
 import type {
   AuthCredential,
   AuthSession,
+  AssignmentPreset,
   Bus,
   BusRealtimeStatus,
   BusRoute,
+  BusSchedule,
+  BusShift,
   CurrentBusLocation,
   Driver,
   DriverAssignment,
@@ -18,9 +21,11 @@ import type {
 } from '../../domain/models';
 import type {
   AssignmentRepository,
+  AssignmentPresetRepository,
   AuthCredentialRepository,
   AuthSessionRepository,
   BusRepository,
+  ScheduleRepository,
   CurrentLocationRepository,
   DomainRepositories,
   DriverRepository,
@@ -62,8 +67,38 @@ function mapAssignment(row: Record<string, unknown>): DriverAssignment {
   return {
     driverId: String(row.driver_id),
     busId: String(row.bus_id),
+    shift: row.shift === null || row.shift === undefined ? null : (String(row.shift) as BusShift),
     assignedAt: iso(row.assigned_at as Date | string) ?? '',
     active: Boolean(row.active),
+  };
+}
+
+function mapSchedule(row: Record<string, unknown>): BusSchedule {
+  return {
+    busId: String(row.bus_id),
+    shift: String(row.shift) as BusShift,
+    startTime: row.start_time === null ? null : String(row.start_time).slice(0, 5),
+    active: Boolean(row.active),
+    updatedAt: iso(row.updated_at as Date | string) ?? '',
+  };
+}
+
+function mapPreset(row: Record<string, unknown>): AssignmentPreset {
+  const rawMatches = Array.isArray(row.matches) ? row.matches : [];
+  return {
+    presetId: String(row.preset_id),
+    name: String(row.name),
+    shift: String(row.shift) as BusShift,
+    active: Boolean(row.active),
+    matches: rawMatches.map((match) => {
+      const value = match as Record<string, unknown>;
+      return {
+        busId: String(value.busId ?? value.bus_id),
+        driverId: String(value.driverId ?? value.driver_id),
+      };
+    }),
+    createdAt: iso(row.created_at as Date | string) ?? '',
+    updatedAt: iso(row.updated_at as Date | string) ?? '',
   };
 }
 
@@ -189,6 +224,24 @@ export class PostgresBusRepository implements BusRepository {
   async findById(busId: string): Promise<Bus | null> {
     return one(await this.db.query('SELECT * FROM buses WHERE bus_id = $1', [busId]), mapBus);
   }
+
+  async create(input: {
+    busId: string;
+    displayNumber: string;
+    displayName: string;
+    routeId?: string | null;
+    active?: boolean;
+  }): Promise<Bus> {
+    const result = await this.db.query(
+      `
+        INSERT INTO buses(bus_id, display_number, display_name, route_id, active)
+        VALUES ($1, $2, $3, $4, $5)
+        RETURNING *
+      `,
+      [input.busId, input.displayNumber, input.displayName, input.routeId ?? null, input.active ?? true],
+    );
+    return mapBus(result.rows[0]);
+  }
 }
 
 export class PostgresDriverRepository implements DriverRepository {
@@ -206,6 +259,23 @@ export class PostgresDriverRepository implements DriverRepository {
   async findByUserId(userId: string): Promise<Driver | null> {
     return one(await this.db.query('SELECT * FROM drivers WHERE user_id = $1', [userId]), mapDriver);
   }
+
+  async create(input: {
+    driverId: string;
+    userId?: string | null;
+    displayName: string;
+    active?: boolean;
+  }): Promise<Driver> {
+    const result = await this.db.query(
+      `
+        INSERT INTO drivers(driver_id, user_id, display_name, active)
+        VALUES ($1, $2, $3, $4)
+        RETURNING *
+      `,
+      [input.driverId, input.userId ?? null, input.displayName, input.active ?? true],
+    );
+    return mapDriver(result.rows[0]);
+  }
 }
 
 export class PostgresAssignmentRepository implements AssignmentRepository {
@@ -222,6 +292,160 @@ export class PostgresAssignmentRepository implements AssignmentRepository {
       mapAssignment,
     );
   }
+
+  async replaceActiveForShift(
+    shift: BusShift,
+    matches: Array<{ driverId: string; busId: string }>,
+    updatedByUserId: string,
+  ): Promise<DriverAssignment[]> {
+    await this.db.query('UPDATE driver_assignments SET active = false, updated_at = now() WHERE shift = $1 AND active = true', [shift]);
+
+    for (const match of matches) {
+      await this.db.query(
+        `
+          INSERT INTO driver_assignments(assignment_id, driver_id, bus_id, shift, assigned_at, active, updated_by_user_id)
+          VALUES ($1, $2, $3, $4, now(), true, $5)
+          ON CONFLICT (assignment_id) DO UPDATE
+          SET driver_id = EXCLUDED.driver_id,
+              bus_id = EXCLUDED.bus_id,
+              shift = EXCLUDED.shift,
+              assigned_at = EXCLUDED.assigned_at,
+              active = true,
+              updated_by_user_id = EXCLUDED.updated_by_user_id,
+              updated_at = now()
+        `,
+        [`assignment_${shift.toLowerCase()}_${match.driverId}_${match.busId}`, match.driverId, match.busId, shift, updatedByUserId],
+      );
+    }
+
+    const result = await this.db.query('SELECT * FROM driver_assignments WHERE shift = $1 AND active = true ORDER BY bus_id', [shift]);
+    return result.rows.map(mapAssignment);
+  }
+}
+
+export class PostgresScheduleRepository implements ScheduleRepository {
+  constructor(private readonly db: Queryable) {}
+
+  async list(): Promise<BusSchedule[]> {
+    const result = await this.db.query('SELECT * FROM bus_schedules ORDER BY shift, bus_id');
+    return result.rows.map(mapSchedule);
+  }
+
+  async upsertMany(shift: BusShift, schedules: Array<{ busId: string; startTime: string | null }>): Promise<BusSchedule[]> {
+    for (const schedule of schedules) {
+      await this.db.query(
+        `
+          INSERT INTO bus_schedules(bus_id, shift, start_time, active)
+          VALUES ($1, $2, $3, $4)
+          ON CONFLICT (bus_id, shift) DO UPDATE
+          SET start_time = EXCLUDED.start_time,
+              active = EXCLUDED.active,
+              updated_at = now()
+        `,
+        [schedule.busId, shift, schedule.startTime, schedule.startTime !== null],
+      );
+    }
+
+    const result = await this.db.query('SELECT * FROM bus_schedules WHERE shift = $1 ORDER BY bus_id', [shift]);
+    return result.rows.map(mapSchedule);
+  }
+
+  async clearMissingForShift(shift: BusShift, activeBusIds: string[]): Promise<BusSchedule[]> {
+    await this.db.query(
+      `
+        UPDATE bus_schedules
+        SET start_time = NULL,
+            active = false,
+            updated_at = now()
+        WHERE shift = $1
+          AND NOT (bus_id = ANY($2::text[]))
+      `,
+      [shift, activeBusIds],
+    );
+    const result = await this.db.query('SELECT * FROM bus_schedules WHERE shift = $1 ORDER BY bus_id', [shift]);
+    return result.rows.map(mapSchedule);
+  }
+}
+
+export class PostgresAssignmentPresetRepository implements AssignmentPresetRepository {
+  constructor(private readonly pool: Pool) {}
+
+  async list(): Promise<AssignmentPreset[]> {
+    const result = await this.pool.query(`${presetSelect('')} ORDER BY assignment_presets.shift, assignment_presets.created_at DESC`);
+    return result.rows.map(mapPreset);
+  }
+
+  async findById(presetId: string): Promise<AssignmentPreset | null> {
+    return one(await this.pool.query(presetSelect('WHERE assignment_presets.preset_id = $1'), [presetId]), mapPreset);
+  }
+
+  async create(input: {
+    presetId: string;
+    name: string;
+    shift: BusShift;
+    matches: Array<{ driverId: string; busId: string }>;
+  }): Promise<AssignmentPreset> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `
+          INSERT INTO assignment_presets(preset_id, name, shift, active)
+          VALUES ($1, $2, $3, false)
+        `,
+        [input.presetId, input.name, input.shift],
+      );
+      for (const match of input.matches) {
+        await client.query(
+          `
+            INSERT INTO assignment_preset_matches(preset_id, bus_id, driver_id)
+            VALUES ($1, $2, $3)
+          `,
+          [input.presetId, match.busId, match.driverId],
+        );
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    const preset = await this.findById(input.presetId);
+    if (!preset) throw new Error('Assignment preset creation did not return a preset.');
+    return preset;
+  }
+
+  async activate(presetId: string): Promise<AssignmentPreset | null> {
+    const preset = await this.findById(presetId);
+    if (!preset) return null;
+
+    await this.pool.query('UPDATE assignment_presets SET active = false, updated_at = now() WHERE shift = $1', [preset.shift]);
+    await this.pool.query('UPDATE assignment_presets SET active = true, updated_at = now() WHERE preset_id = $1', [presetId]);
+    return this.findById(presetId);
+  }
+}
+
+function presetSelect(suffix: string) {
+  return `
+    SELECT
+      assignment_presets.*,
+      COALESCE(
+        json_agg(
+          json_build_object(
+            'busId', assignment_preset_matches.bus_id,
+            'driverId', assignment_preset_matches.driver_id
+          )
+          ORDER BY assignment_preset_matches.bus_id
+        ) FILTER (WHERE assignment_preset_matches.bus_id IS NOT NULL),
+        '[]'
+      ) AS matches
+    FROM assignment_presets
+    LEFT JOIN assignment_preset_matches ON assignment_preset_matches.preset_id = assignment_presets.preset_id
+    ${suffix}
+    GROUP BY assignment_presets.preset_id
+  `;
 }
 
 export class PostgresRouteRepository implements RouteRepository {
@@ -650,6 +874,8 @@ export function createPostgresRepositories(pool: Pool): DomainRepositories {
     buses: new PostgresBusRepository(pool),
     drivers: new PostgresDriverRepository(pool),
     assignments: new PostgresAssignmentRepository(pool),
+    schedules: new PostgresScheduleRepository(pool),
+    assignmentPresets: new PostgresAssignmentPresetRepository(pool),
     routes: new PostgresRouteRepository(pool),
     stops: new PostgresStopRepository(pool),
     trips: new PostgresTripRepository(pool),

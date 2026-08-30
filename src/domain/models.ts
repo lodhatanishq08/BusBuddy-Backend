@@ -62,8 +62,34 @@ export interface Driver {
 export interface DriverAssignment {
   driverId: string;
   busId: string;
+  shift?: BusShift | null;
   assignedAt: string;
   active: boolean;
+}
+
+export type BusShift = 'MORNING' | 'EVENING';
+
+export interface BusSchedule {
+  busId: string;
+  shift: BusShift;
+  startTime: string | null;
+  active: boolean;
+  updatedAt: string;
+}
+
+export interface AssignmentPresetMatch {
+  busId: string;
+  driverId: string;
+}
+
+export interface AssignmentPreset {
+  presetId: string;
+  name: string;
+  shift: BusShift;
+  active: boolean;
+  matches: AssignmentPresetMatch[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface BusRoute {

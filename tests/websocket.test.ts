@@ -195,7 +195,7 @@ describe('WebSocket foundation transport', () => {
     await closeSocket(socket);
   });
 
-  it('allows an unassigned Driver client to claim any active bus', async () => {
+  it('rejects a Driver client trying to claim a bus outside the active Admin assignment', async () => {
     const { wsUrl } = await startTestServer();
     const socket = new WebSocket(`${wsUrl}/ws`);
     const messages: RealtimeEnvelope[] = [];
@@ -216,13 +216,10 @@ describe('WebSocket foundation transport', () => {
       ),
     );
 
-    await waitFor(() => messages.some((message) => message.type === 'ack'));
-    expect(messages.find((message) => message.type === 'ack')).toMatchObject({
+    await waitFor(() => messages.some((message) => message.type === 'error'));
+    expect(messages.find((message) => message.type === 'error')).toMatchObject({
       payload: {
-        acknowledgedMessageId: 'any-active-bus',
-        role: 'DRIVER',
-        driverId: 'driver_1',
-        busId: 'bus_12',
+        code: 'BUS_NOT_ASSIGNED',
       },
     });
 
@@ -559,7 +556,24 @@ describe('WebSocket foundation transport', () => {
   });
 
   async function startTestServer(): Promise<{ httpUrl: string; wsUrl: string }> {
-    const repositories = createInMemoryRepositories();
+    const repositories = createInMemoryRepositories({
+      assignments: [
+        {
+          driverId: 'driver_1',
+          busId: 'bus_9',
+          shift: 'MORNING',
+          assignedAt: '2026-08-17T00:00:00.000Z',
+          active: true,
+        },
+        {
+          driverId: 'driver_2',
+          busId: 'bus_10',
+          shift: 'MORNING',
+          assignedAt: '2026-08-17T00:00:00.000Z',
+          active: true,
+        },
+      ],
+    });
     const services = createDomainServices(repositories);
     httpServer = createServer(createApp({ authVerifier: testAuthVerifier, repositories, services }));
     runtime = attachWebSocketServer(httpServer, { authVerifier: testAuthVerifier, services });
