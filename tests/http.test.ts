@@ -87,6 +87,18 @@ describe('Phase 3 REST domain endpoints', () => {
     });
   });
 
+  it('rejects trip start when a Driver has no active Admin assignment', async () => {
+    const unassignedApp = createApp({ authVerifier: testAuthVerifier });
+
+    const response = await request(unassignedApp)
+      .post('/api/v1/trips/start')
+      .set('Authorization', 'Bearer driver-one-token')
+      .send({ busId: 'bus_9' })
+      .expect(403);
+
+    expect(response.body.error.code).toBe('BUS_NOT_ASSIGNED');
+  });
+
   it('rejects invalid development location coordinates', async () => {
     const response = await request(app)
       .post('/api/v1/dev/buses/bus_9/location')

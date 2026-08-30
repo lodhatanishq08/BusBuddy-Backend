@@ -282,6 +282,7 @@ class TripService {
     private readonly trips: TripRepository,
     private readonly buses: BusRepository,
     private readonly drivers: DriverRepository,
+    private readonly assignments: AssignmentRepository,
   ) {}
 
   list() {
@@ -315,6 +316,14 @@ class TripService {
     if (!driver) throw notFound('DRIVER_NOT_FOUND', 'Driver was not found.');
     if (!driver.active) throw new AppError(403, 'DRIVER_DISABLED', 'Driver account is disabled.');
     if (!bus) throw notFound('BUS_NOT_FOUND', 'Bus was not found.');
+
+    const assignment = await this.assignments.findActiveByDriverId(driver.driverId);
+    if (!assignment) {
+      throw new AppError(403, 'BUS_NOT_ASSIGNED', 'Driver is not assigned to a bus for the active Admin preset.');
+    }
+    if (assignment.busId !== busId) {
+      throw new AppError(403, 'BUS_NOT_ASSIGNED', 'Driver is not assigned to this bus.');
+    }
 
     const existing = await this.trips.findActiveByBusId(busId);
     if (existing) {
@@ -509,7 +518,7 @@ export function createDomainServices(repositories: DomainRepositories, events: L
     assignments: new AssignmentService(repositories.assignments, repositories.drivers, repositories.buses),
     routes: new RouteService(repositories.routes),
     stops: new StopService(repositories.stops),
-    trips: new TripService(repositories.trips, repositories.buses, repositories.drivers),
+    trips: new TripService(repositories.trips, repositories.buses, repositories.drivers, repositories.assignments),
     locations: new LocationService(
       repositories.buses,
       repositories.trips,
