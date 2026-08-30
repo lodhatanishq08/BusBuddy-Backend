@@ -12,7 +12,8 @@
     "test": "vitest run tests",
     "db:migrate": "tsx src/scripts/dbMigrate.ts",
     "db:status": "tsx src/scripts/dbStatus.ts",
-    "db:seed": "tsx src/scripts/dbSeed.ts"
+    "db:seed": "tsx src/scripts/dbSeed.ts",
+    "admin:create": "tsx src/scripts/adminCreate.ts"
   },
   "keywords": [
     "busbuddy",

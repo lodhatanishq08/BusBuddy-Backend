@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
+import { hashPassword } from '../src/auth/native/password';
 import { createInMemoryRepositories } from '../src/repositories/inMemoryRepositories';
 import { createDomainServices } from '../src/services/domainServices';
 
@@ -110,6 +111,41 @@ describe('Phase 7B BusBuddy native authentication', () => {
         driverId: 'driver_1',
       },
       refreshToken: expect.any(String),
+    });
+  });
+
+  it('logs in an Admin account through native authentication', async () => {
+    const { app, repositories } = createTestApp();
+    const admin = await repositories.users.create({
+      userId: 'user_admin_test',
+      email: 'admin.native@example.edu',
+      role: 'ADMIN',
+    });
+    await repositories.authCredentials.upsert(await hashPassword(admin.userId, 'admin-horse-42'));
+
+    const loginResponse = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'admin.native@example.edu', password: 'admin-horse-42' })
+      .expect(200);
+
+    expect(loginResponse.body.data).toMatchObject({
+      user: {
+        email: 'admin.native@example.edu',
+        role: 'ADMIN',
+      },
+      accessToken: expect.any(String),
+    });
+    expect(loginResponse.body.data.student).toBeUndefined();
+    expect(loginResponse.body.data.driver).toBeUndefined();
+
+    const meResponse = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${loginResponse.body.data.accessToken}`)
+      .expect(200);
+
+    expect(meResponse.body.data).toMatchObject({
+      email: 'admin.native@example.edu',
+      role: 'ADMIN',
     });
   });
 

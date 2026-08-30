@@ -12,3 +12,307 @@
 {"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T13:23:54.447Z","path":"/ws","clients":2}
 {"level":"info","message":"Student WS registered","timestamp":"2026-08-18T13:23:54.449Z","connectionId":"connection_2_1787059434447","subjectId":"user_bd7bfe52-22bd-4186-a49e-f043a6a39dcb"}
 {"level":"info","message":"WebSocket client disconnected","timestamp":"2026-08-18T13:24:19.712Z","connectionId":"connection_2_1787059434447","role":"STUDENT","driverId":null,"busId":null,"clients":1}
+7:53:36 PM [tsx] change in ./src\config\env.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T14:23:37.866Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T14:23:37.867Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T14:23:38.487Z","path":"/ws","clients":1}
+8:31:01 PM [tsx] change in ./src\repositories\inMemoryRepositories.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T15:01:02.748Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T15:01:02.750Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:01:03.269Z","path":"/ws","clients":1}
+8:31:15 PM [tsx] change in ./src\repositories\postgres\postgresRepositories.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T15:01:16.069Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T15:01:16.071Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:01:16.501Z","path":"/ws","clients":1}
+8:31:33 PM [tsx] change in ./src\services\domainServices.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T15:01:34.688Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T15:01:34.689Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:01:35.409Z","path":"/ws","clients":1}
+8:31:45 PM [tsx] change in ./src\auth\native\nativeAuthService.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T15:01:45.836Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T15:01:45.839Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:01:46.560Z","path":"/ws","clients":1}
+8:31:49 PM [tsx] change in ./src\app.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T15:01:50.385Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T15:01:50.388Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:01:51.142Z","path":"/ws","clients":1}
+8:31:53 PM [tsx] change in ./src\server.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T15:01:54.653Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T15:01:54.656Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:01:55.316Z","path":"/ws","clients":1}
+8:31:59 PM [tsx] change in ./src\routes\apiV1\index.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T15:01:59.872Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T15:01:59.873Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:02:00.129Z","path":"/ws","clients":1}
+8:32:12 PM [tsx] change in ./src\routes\apiV1\index.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T15:02:13.626Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T15:02:13.627Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:02:14.261Z","path":"/ws","clients":1}
+8:32:20 PM [tsx] change in ./src\websocket\server.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T15:02:21.714Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T15:02:21.717Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:02:22.027Z","path":"/ws","clients":1}
+8:32:36 PM [tsx] change in ./src\repositories\inMemoryRepositories.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T15:02:36.919Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T15:02:36.921Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:02:37.051Z","path":"/ws","clients":1}
+8:32:48 PM [tsx] change in ./src\repositories\inMemoryRepositories.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T15:02:49.097Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T15:02:49.098Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:02:49.651Z","path":"/ws","clients":1}
+8:36:52 PM [tsx] change in ./src\websocket\server.ts Restarting...
+8:36:52 PM [tsx] unlink in ./src\auth\compositeAuthVerifier.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T15:06:52.810Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T15:06:52.811Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:06:53.581Z","path":"/ws","clients":1}
+8:38:46 PM [tsx] change in ./src\repositories\inMemoryRepositories.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T15:08:46.747Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T15:08:46.748Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:08:47.618Z","path":"/ws","clients":1}
+8:38:55 PM [tsx] change in ./src\services\domainServices.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T15:08:56.503Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T15:08:56.505Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:08:57.384Z","path":"/ws","clients":1}
+8:42:27 PM [tsx] change in ./src\repositories\postgres\postgresRepositories.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T15:12:27.977Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T15:12:27.979Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:12:28.827Z","path":"/ws","clients":1}
+{"level":"info","message":"WebSocket client disconnected","timestamp":"2026-08-18T15:22:54.927Z","connectionId":"connection_1_1787065948827","role":null,"driverId":null,"busId":null,"clients":0}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:38:33.762Z","path":"/ws","clients":1}
+{"level":"info","message":"Driver WS registered","timestamp":"2026-08-18T15:38:34.264Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","subjectId":"user_driver_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:38:36.999Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:38:41.998Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:38:47.056Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:38:52.081Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:38:57.127Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:39:02.154Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:39:07.179Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:39:12.216Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:39:17.265Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:39:22.296Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:39:27.348Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:39:32.396Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:39:37.429Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:39:42.467Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:39:47.501Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:39:52.546Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:39:57.578Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:40:02.629Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:40:07.655Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:40:12.702Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:40:17.732Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:40:22.763Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:40:27.798Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:40:32.835Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:40:37.874Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:40:42.908Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:40:47.947Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:40:52.956Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:40:57.993Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:41:03.034Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:41:08.066Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:41:13.093Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:41:18.122Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:41:23.175Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:41:28.213Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:41:33.259Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:41:38.293Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:41:43.323Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:41:48.366Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:41:53.404Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:41:58.453Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:42:03.475Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:42:08.537Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:42:13.616Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:42:18.624Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:42:23.667Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:42:28.715Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:42:33.757Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:42:38.791Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:42:43.834Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:42:48.866Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:42:53.906Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:42:58.938Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:43:03.963Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:43:09.008Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:43:14.037Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:43:19.058Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:43:24.093Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:43:29.148Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:43:34.177Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:43:39.206Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:43:44.257Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:43:49.288Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:43:54.337Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:43:59.389Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:44:04.428Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:44:09.466Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:44:14.498Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:44:19.540Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:44:24.567Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:44:29.605Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:44:34.623Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:44:39.674Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:44:44.724Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:44:49.754Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:44:54.800Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:44:59.852Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:45:04.898Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:45:09.924Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:45:14.974Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:45:20.014Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:45:25.065Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:45:30.075Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:45:35.128Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:45:40.173Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:45:45.216Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:45:50.263Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:45:55.296Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:46:00.333Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:46:05.381Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:46:10.411Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:46:15.463Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:46:20.505Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:46:25.547Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:46:30.595Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:46:35.642Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:46:40.686Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:46:45.734Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:46:50.770Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:46:55.814Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:47:00.843Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:47:05.916Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:47:10.938Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:47:15.975Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:47:21.002Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:47:26.032Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:47:31.064Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:47:36.102Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:47:41.146Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:47:46.178Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:47:51.211Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:47:56.234Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:48:01.275Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:48:06.305Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:48:11.336Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:48:16.372Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:48:21.412Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:48:26.463Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:48:31.499Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:48:36.507Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:48:41.549Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:48:46.581Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:48:51.613Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:48:56.653Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:49:01.696Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:49:06.735Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:49:11.755Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:49:16.789Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:49:21.830Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:49:26.866Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:49:31.894Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:49:36.927Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:49:41.950Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:49:46.996Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:49:52.026Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:49:57.068Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:50:02.095Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:50:07.137Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:50:12.180Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:50:17.223Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:50:22.261Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:50:27.307Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:50:32.337Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:50:37.357Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:50:42.391Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:50:47.415Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:50:52.450Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:50:57.500Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:51:02.536Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:51:07.585Z","connectionId":"connection_1_1787067513762","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"WebSocket client disconnected","timestamp":"2026-08-18T15:51:11.223Z","connectionId":"connection_1_1787067513762","role":"DRIVER","driverId":"driver_demo_1","busId":"bus_9","clients":0}
+9:22:54 PM [tsx] change in ./src\routes\apiV1\index.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T15:52:55.686Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T15:52:55.688Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:57:00.130Z","path":"/ws","clients":1}
+{"level":"info","message":"Driver WS registered","timestamp":"2026-08-18T15:57:00.656Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","subjectId":"user_driver_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:57:03.835Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:57:08.839Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:57:13.859Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:57:18.912Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:57:23.919Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:57:28.938Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:57:33.973Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:57:38.999Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:57:44.049Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:57:49.088Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:57:54.127Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:57:59.160Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:58:04.201Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:58:09.241Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:58:14.292Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:58:19.315Z","connectionId":"connection_1_1787068620129","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_demo_1"}
+{"level":"info","message":"WebSocket client disconnected","timestamp":"2026-08-18T15:58:22.414Z","connectionId":"connection_1_1787068620129","role":"DRIVER","driverId":"driver_demo_1","busId":"bus_9","clients":0}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T15:59:04.283Z","path":"/ws","clients":1}
+{"level":"info","message":"Driver WS registered","timestamp":"2026-08-18T15:59:04.801Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","subjectId":"user_driver_demo_1"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:59:07.672Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:59:12.717Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:59:17.768Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:59:22.830Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:59:27.871Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:59:32.917Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:59:37.950Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:59:42.967Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:59:48.001Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:59:53.049Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T15:59:58.090Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:00:03.134Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:00:08.178Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:00:13.209Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:00:18.252Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:00:23.301Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:00:28.337Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:00:33.399Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:00:38.436Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:00:43.483Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:00:48.508Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:00:53.549Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:00:58.582Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:01:03.623Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:01:08.656Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:01:13.711Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:01:18.752Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:01:23.777Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:01:28.813Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:01:33.867Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:01:38.915Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+{"level":"info","message":"Location accepted","timestamp":"2026-08-18T16:01:43.947Z","connectionId":"connection_1_1787068744283","driverId":"driver_demo_1","busId":"bus_9","tripId":"trip_87c8cbc9-d566-4826-8bd8-ace7b2cec77c"}
+9:31:47 PM [tsx] change in ./src\routes\apiV1\index.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T16:01:48.013Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T16:01:48.014Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T16:01:48.857Z","path":"/ws","clients":1}
+{"level":"info","message":"WebSocket client disconnected","timestamp":"2026-08-18T16:05:40.351Z","connectionId":"connection_1_1787068908857","role":null,"driverId":null,"busId":null,"clients":0}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T16:07:18.466Z","path":"/ws","clients":1}
+{"level":"info","message":"WebSocket client disconnected","timestamp":"2026-08-18T16:10:58.233Z","connectionId":"connection_1_1787069238466","role":null,"driverId":null,"busId":null,"clients":0}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T16:28:36.464Z","path":"/ws","clients":1}
+{"level":"info","message":"WebSocket client disconnected","timestamp":"2026-08-18T16:31:53.871Z","connectionId":"connection_1_1787070516464","role":null,"driverId":null,"busId":null,"clients":0}
+{"level":"info","message":"WebSocket client connected","timestamp":"2026-08-18T16:35:49.646Z","path":"/ws","clients":1}
+{"level":"info","message":"WebSocket client disconnected","timestamp":"2026-08-18T16:36:14.574Z","connectionId":"connection_1_1787070949643","role":null,"driverId":null,"busId":null,"clients":0}
+10:28:55 PM [tsx] change in ./src\domain\seedData.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T16:58:56.930Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T16:58:56.933Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+10:29:23 PM [tsx] change in ./src\repositories\inMemoryRepositories.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T16:59:24.697Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T16:59:24.698Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+10:35:19 PM [tsx] change in ./src\domain\seedData.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T17:05:20.239Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T17:05:20.241Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+10:49:55 PM [tsx] change in ./src\routes\apiV1\index.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-18T17:19:56.475Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-18T17:19:56.476Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+9:38:55 AM [tsx] change in ./src\app.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-19T04:09:04.983Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-19T04:09:04.983Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
+10:00:51 AM [tsx] change in ./src\routes\apiV1\index.ts Restarting...
+{"level":"info","message":"Backend started","timestamp":"2026-08-19T04:30:52.415Z","service":"busbuddy-backend","environment":"development"}
+{"level":"info","message":"HTTP server listening","timestamp":"2026-08-19T04:30:52.416Z","host":"0.0.0.0","port":3000,"healthUrl":"http://localhost:3000/health","webSocketUrl":"ws://localhost:3000/ws"}
