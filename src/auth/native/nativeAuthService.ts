@@ -121,12 +121,12 @@ export class NativeAuthService {
     const user = await this.repositories.users.findByEmail(email);
 
     if (!user || !user.active) {
-      throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
+      throw new AppError(401, 'AUTH_INVALID', 'Email or password is incorrect.');
     }
 
     const credential = await this.repositories.credentials.findByUserId(user.userId);
     if (!credential || !(await verifyPassword(password, credential))) {
-      throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
+      throw new AppError(401, 'AUTH_INVALID', 'Email or password is incorrect.');
     }
 
     const student = user.role === 'STUDENT' ? await this.repositories.students.findByUserId(user.userId) : undefined;
