@@ -12,8 +12,10 @@ import type {
   LocationHistorySample,
   Stop,
   StudentProfile,
+  StudentEmailWhitelistEntry,
   Trip,
   User,
+  AccountStatus,
   UserRole,
 } from '../domain/models';
 
@@ -44,12 +46,14 @@ export interface DriverRepository {
 export interface AssignmentRepository {
   list(): Promise<DriverAssignment[]>;
   findActiveByDriverId(driverId: string): Promise<DriverAssignment | null>;
+  listActiveByDriverId(driverId: string): Promise<DriverAssignment[]>;
   replaceActiveForShift(shift: BusShift, matches: Array<{ driverId: string; busId: string }>, updatedByUserId: string): Promise<DriverAssignment[]>;
 }
 
 export interface ScheduleRepository {
   list(): Promise<BusSchedule[]>;
-  upsertMany(shift: BusShift, schedules: Array<{ busId: string; startTime: string | null }>): Promise<BusSchedule[]>;
+  findByBusAndShift(busId: string, shift: BusShift): Promise<BusSchedule | null>;
+  upsertMany(shift: BusShift, schedules: Array<{ busId: string; startTime: string | null; endTime?: string | null }>): Promise<BusSchedule[]>;
   clearMissingForShift(shift: BusShift, activeBusIds: string[]): Promise<BusSchedule[]>;
 }
 
@@ -95,13 +99,16 @@ export interface LocationHistoryRepository {
 }
 
 export interface UserRepository {
+  list(filter?: { role?: UserRole }): Promise<User[]>;
   findById(userId: string): Promise<User | null>;
   findByEmail(email: string): Promise<User | null>;
   create(input: {
     userId: string;
     email: string;
     role: UserRole;
+    mustChangePassword?: boolean;
   }): Promise<User>;
+  updateAccount(userId: string, input: { status?: AccountStatus; active?: boolean; mustChangePassword?: boolean }): Promise<User | null>;
 }
 
 export interface AuthCredentialRepository {
@@ -143,6 +150,12 @@ export interface StudentRepository {
   ): Promise<StudentProfile>;
 }
 
+export interface StudentWhitelistRepository {
+  list(): Promise<StudentEmailWhitelistEntry[]>;
+  findByEmail(email: string): Promise<StudentEmailWhitelistEntry | null>;
+  upsertMany(emails: string[], createdByUserId: string): Promise<StudentEmailWhitelistEntry[]>;
+}
+
 export interface DomainRepositories {
   buses: BusRepository;
   drivers: DriverRepository;
@@ -158,4 +171,5 @@ export interface DomainRepositories {
   authCredentials: AuthCredentialRepository;
   authSessions: AuthSessionRepository;
   students: StudentRepository;
+  studentWhitelist: StudentWhitelistRepository;
 }

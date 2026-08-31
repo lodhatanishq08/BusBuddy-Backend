@@ -15,14 +15,14 @@ async function main() {
   const repositories = createRepositories();
   const existing = await repositories.users.findByEmail(email);
 
-  if (existing && existing.role !== 'ADMIN') {
+  if (existing && existing.role !== 'ADMIN' && existing.role !== 'SUPER_ADMIN') {
     throw new Error(`A non-admin account already exists for ${email}.`);
   }
 
   const user = existing ?? await repositories.users.create({
     userId: `user_admin_${randomUUID()}`,
     email,
-    role: 'ADMIN',
+    role: 'SUPER_ADMIN',
   });
 
   await repositories.authCredentials.upsert(await hashPassword(user.userId, password));

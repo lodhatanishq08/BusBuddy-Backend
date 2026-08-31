@@ -13,11 +13,13 @@ import type {
   DriverAssignment,
   LocationHistorySample,
   Stop,
+  StudentEmailWhitelistEntry,
   StudentProfile,
   Trip,
   TripStatus,
   User,
   UserRole,
+  AccountStatus,
 } from '../../domain/models';
 import type {
   AssignmentRepository,
@@ -32,6 +34,7 @@ import type {
   LocationHistoryRepository,
   RouteRepository,
   StopRepository,
+  StudentWhitelistRepository,
   StudentRepository,
   TripRepository,
   UserRepository,
@@ -78,6 +81,7 @@ function mapSchedule(row: Record<string, unknown>): BusSchedule {
     busId: String(row.bus_id),
     shift: String(row.shift) as BusShift,
     startTime: row.start_time === null ? null : String(row.start_time).slice(0, 5),
+    endTime: row.end_time === null || row.end_time === undefined ? null : String(row.end_time).slice(0, 5),
     active: Boolean(row.active),
     updatedAt: iso(row.updated_at as Date | string) ?? '',
   };
@@ -158,13 +162,24 @@ function mapHistory(row: Record<string, unknown>): LocationHistorySample {
 }
 
 function mapUser(row: Record<string, unknown>): User {
+  const status = (row.status === undefined || row.status === null ? (Boolean(row.active) ? 'ACTIVE' : 'SUSPENDED') : String(row.status)) as AccountStatus;
   return {
     userId: String(row.user_id),
     email: String(row.email),
     role: String(row.role) as UserRole,
     active: Boolean(row.active),
+    status,
+    mustChangePassword: Boolean(row.must_change_password),
     createdAt: iso(row.created_at as Date | string) ?? '',
     updatedAt: iso(row.updated_at as Date | string) ?? '',
+  };
+}
+
+function mapWhitelistEntry(row: Record<string, unknown>): StudentEmailWhitelistEntry {
+  return {
+    email: String(row.email),
+    createdAt: iso(row.created_at as Date | string) ?? '',
+    createdByUserId: row.created_by_user_id === null ? null : String(row.created_by_user_id),
   };
 }
 
@@ -288,9 +303,14 @@ export class PostgresAssignmentRepository implements AssignmentRepository {
 
   async findActiveByDriverId(driverId: string): Promise<DriverAssignment | null> {
     return one(
-      await this.db.query('SELECT * FROM driver_assignments WHERE driver_id = $1 AND active = true', [driverId]),
+      await this.db.query('SELECT * FROM driver_assignments WHERE driver_id = $1 AND active = true ORDER BY assigned_at DESC LIMIT 1', [driverId]),
       mapAssignment,
     );
+  }
+
+  async listActiveByDriverId(driverId: string): Promise<DriverAssignment[]> {
+    const result = await this.db.query('SELECT * FROM driver_assignments WHERE driver_id = $1 AND active = true ORDER BY shift, assigned_at DESC', [driverId]);
+    return result.rows.map(mapAssignment);
   }
 
   async replaceActiveForShift(
@@ -331,18 +351,26 @@ export class PostgresScheduleRepository implements ScheduleRepository {
     return result.rows.map(mapSchedule);
   }
 
-  async upsertMany(shift: BusShift, schedules: Array<{ busId: string; startTime: string | null }>): Promise<BusSchedule[]> {
+  async findByBusAndShift(busId: string, shift: BusShift): Promise<BusSchedule | null> {
+    return one(await this.db.query('SELECT * FROM bus_schedules WHERE bus_id = $1 AND shift = $2', [busId, shift]), mapSchedule);
+  }
+
+  async upsertMany(
+    shift: BusShift,
+    schedules: Array<{ busId: string; startTime: string | null; endTime?: string | null }>,
+  ): Promise<BusSchedule[]> {
     for (const schedule of schedules) {
       await this.db.query(
         `
-          INSERT INTO bus_schedules(bus_id, shift, start_time, active)
-          VALUES ($1, $2, $3, $4)
+          INSERT INTO bus_schedules(bus_id, shift, start_time, end_time, active)
+          VALUES ($1, $2, $3, $4, $5)
           ON CONFLICT (bus_id, shift) DO UPDATE
           SET start_time = EXCLUDED.start_time,
+              end_time = EXCLUDED.end_time,
               active = EXCLUDED.active,
               updated_at = now()
         `,
-        [schedule.busId, shift, schedule.startTime, schedule.startTime !== null],
+        [schedule.busId, shift, schedule.startTime, schedule.endTime ?? null, schedule.startTime !== null && (schedule.endTime ?? null) !== null],
       );
     }
 
@@ -355,6 +383,7 @@ export class PostgresScheduleRepository implements ScheduleRepository {
       `
         UPDATE bus_schedules
         SET start_time = NULL,
+            end_time = NULL,
             active = false,
             updated_at = now()
         WHERE shift = $1
@@ -621,6 +650,13 @@ export class PostgresLocationHistoryRepository implements LocationHistoryReposit
 export class PostgresUserRepository implements UserRepository {
   constructor(private readonly db: Queryable) {}
 
+  async list(filter: { role?: UserRole } = {}): Promise<User[]> {
+    const result = filter.role
+      ? await this.db.query('SELECT * FROM users WHERE role = $1 ORDER BY created_at DESC, email', [filter.role])
+      : await this.db.query('SELECT * FROM users ORDER BY created_at DESC, email');
+    return result.rows.map(mapUser);
+  }
+
   async findById(userId: string): Promise<User | null> {
     return one(await this.db.query('SELECT * FROM users WHERE user_id = $1', [userId]), mapUser);
   }
@@ -633,16 +669,38 @@ export class PostgresUserRepository implements UserRepository {
     userId: string;
     email: string;
     role: UserRole;
+    mustChangePassword?: boolean;
   }): Promise<User> {
     const result = await this.db.query(
       `
-        INSERT INTO users(user_id, email, role)
-        VALUES ($1, lower($2), $3)
+        INSERT INTO users(user_id, email, role, must_change_password)
+        VALUES ($1, lower($2), $3, $4)
         RETURNING *
       `,
-      [input.userId, input.email, input.role],
+      [input.userId, input.email, input.role, input.mustChangePassword ?? false],
     );
     return mapUser(result.rows[0]);
+  }
+
+  async updateAccount(
+    userId: string,
+    input: { status?: AccountStatus; active?: boolean; mustChangePassword?: boolean },
+  ): Promise<User | null> {
+    return one(
+      await this.db.query(
+        `
+          UPDATE users
+          SET status = COALESCE($2, status),
+              active = COALESCE($3, CASE WHEN COALESCE($2, status) = 'ACTIVE' THEN true ELSE false END),
+              must_change_password = COALESCE($4, must_change_password),
+              updated_at = now()
+          WHERE user_id = $1
+          RETURNING *
+        `,
+        [userId, input.status ?? null, input.active ?? null, input.mustChangePassword ?? null],
+      ),
+      mapUser,
+    );
   }
 }
 
@@ -869,6 +927,34 @@ export class PostgresStudentRepository implements StudentRepository {
   }
 }
 
+export class PostgresStudentWhitelistRepository implements StudentWhitelistRepository {
+  constructor(private readonly db: Queryable) {}
+
+  async list(): Promise<StudentEmailWhitelistEntry[]> {
+    const result = await this.db.query('SELECT * FROM student_email_whitelist ORDER BY email');
+    return result.rows.map(mapWhitelistEntry);
+  }
+
+  async findByEmail(email: string): Promise<StudentEmailWhitelistEntry | null> {
+    return one(await this.db.query('SELECT * FROM student_email_whitelist WHERE lower(email) = lower($1)', [email]), mapWhitelistEntry);
+  }
+
+  async upsertMany(emails: string[], createdByUserId: string): Promise<StudentEmailWhitelistEntry[]> {
+    for (const email of emails) {
+      await this.db.query(
+        `
+          INSERT INTO student_email_whitelist(email, created_by_user_id)
+          VALUES (lower($1), $2)
+          ON CONFLICT (email) DO UPDATE
+          SET created_by_user_id = EXCLUDED.created_by_user_id
+        `,
+        [email, createdByUserId],
+      );
+    }
+    return this.list();
+  }
+}
+
 export function createPostgresRepositories(pool: Pool): DomainRepositories {
   return {
     buses: new PostgresBusRepository(pool),
@@ -885,5 +971,6 @@ export function createPostgresRepositories(pool: Pool): DomainRepositories {
     authCredentials: new PostgresAuthCredentialRepository(pool),
     authSessions: new PostgresAuthSessionRepository(pool),
     students: new PostgresStudentRepository(pool),
+    studentWhitelist: new PostgresStudentWhitelistRepository(pool),
   };
 }

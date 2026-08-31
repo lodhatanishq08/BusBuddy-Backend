@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS bus_schedules (
   bus_id text NOT NULL REFERENCES buses(bus_id) ON DELETE CASCADE,
   shift text NOT NULL CHECK (shift IN ('MORNING', 'EVENING')),
   start_time time,
+  end_time time,
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),

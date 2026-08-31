@@ -9,8 +9,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 CREATE TABLE IF NOT EXISTS users (
   user_id text PRIMARY KEY,
   email text NOT NULL,
-  role text NOT NULL CHECK (role IN ('STUDENT', 'DRIVER', 'ADMIN')),
+  role text NOT NULL CHECK (role IN ('STUDENT', 'DRIVER', 'SUPER_ADMIN', 'SUB_ADMIN', 'ADMIN')),
   active boolean NOT NULL DEFAULT true,
+  status text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'SUSPENDED', 'BANNED', 'REVOKED')),
+  must_change_password boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (email)

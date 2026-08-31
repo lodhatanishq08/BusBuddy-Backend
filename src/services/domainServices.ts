@@ -1,7 +1,17 @@
 import { randomUUID } from 'crypto';
 import { hashPassword } from '../auth/native/password';
 import { AppError, badRequest, notFound } from '../domain/errors';
-import type { AssignmentPresetMatch, BusRealtimeStatus, BusShift, CurrentBusLocation, DevelopmentLocationInput } from '../domain/models';
+import type {
+  AssignmentPresetMatch,
+  AccountStatus,
+  BusRealtimeStatus,
+  BusSchedule,
+  BusShift,
+  CurrentBusLocation,
+  DevelopmentLocationInput,
+  DriverAssignment,
+  UserRole,
+} from '../domain/models';
 import {
   assertCanonicalBusId,
   parseDevelopmentLocationInput,
@@ -23,6 +33,7 @@ import type {
   RouteRepository,
   StopRepository,
   StudentRepository,
+  StudentWhitelistRepository,
   TripRepository,
   UserRepository,
 } from '../repositories/interfaces';
@@ -94,7 +105,7 @@ class DriverService {
 
     const userId = `user_driver_${randomUUID()}`;
     const driverId = `driver_${randomUUID()}`;
-    const user = await this.users.create({ userId, email, role: 'DRIVER' });
+    const user = await this.users.create({ userId, email, role: 'DRIVER', mustChangePassword: true });
     await this.credentials.upsert(await hashPassword(user.userId, password));
 
     return this.drivers.create({
@@ -111,6 +122,7 @@ class AssignmentService {
     private readonly assignments: AssignmentRepository,
     private readonly drivers: DriverRepository,
     private readonly buses: BusRepository,
+    private readonly schedules: ScheduleRepository,
   ) {}
 
   list() {
@@ -121,7 +133,7 @@ class AssignmentService {
     const driver = await this.drivers.findById(driverId);
     if (!driver) throw notFound('DRIVER_NOT_FOUND', 'Driver was not found.');
 
-    const assignment = await this.assignments.findActiveByDriverId(driverId);
+    const assignment = await this.getOperationalAssignment(driverId);
     if (!assignment) throw notFound('ASSIGNMENT_NOT_FOUND', 'Active driver assignment was not found.');
 
     return assignment;
@@ -131,13 +143,13 @@ class AssignmentService {
     const driver = await this.drivers.findById(driverId);
     if (!driver) throw notFound('DRIVER_NOT_FOUND', 'Driver was not found.');
 
-    const assignment = await this.assignments.findActiveByDriverId(driverId);
+    const assignment = await this.getOperationalAssignment(driverId);
     if (assignment) return assignment;
     throw notFound('ASSIGNMENT_NOT_FOUND', 'No active driver assignment was found.');
   }
 
   async validateDriverBusAssignment(driverId: string, busId: string) {
-    const assignment = await this.assignments.findActiveByDriverId(driverId);
+    const assignment = await this.getOperationalAssignment(driverId);
 
     if (!assignment) {
       throw new AppError(403, 'BUS_NOT_ASSIGNED', 'Driver is not assigned to a bus for the active Admin preset.');
@@ -147,7 +159,54 @@ class AssignmentService {
       throw new AppError(403, 'BUS_NOT_ASSIGNED', 'Driver is not assigned to this bus.');
     }
 
+    if (assignment.scheduleStartTime && assignment.scheduleEndTime && assignment.trackingWindowActive !== true) {
+      throw new AppError(403, 'BUS_NOT_ASSIGNED', 'Driver tracking is outside the active shift window.');
+    }
+
     return { checked: true as const, assignment };
+  }
+
+  private async getOperationalAssignment(driverId: string): Promise<DriverAssignment | null> {
+    const assignments = await this.assignments.listActiveByDriverId(driverId);
+    if (assignments.length === 0) return null;
+
+    const enriched = await Promise.all(assignments.map((assignment) => this.withScheduleState(assignment)));
+    const usable = enriched.filter((assignment) => assignment.scheduleActive !== false);
+    if (usable.length === 0) return null;
+
+    const due = usable.filter((assignment) => assignment.autoStartDue && assignment.scheduleStartTime);
+    if (due.length > 0) {
+      return due.sort((left, right) => minutesFromTime(right.scheduleStartTime) - minutesFromTime(left.scheduleStartTime))[0] ?? null;
+    }
+
+    const upcoming = usable.filter((assignment) => assignment.scheduleStartTime && !assignment.autoStartDue);
+    if (upcoming.length > 0) {
+      return upcoming.sort((left, right) => minutesFromTime(left.scheduleStartTime) - minutesFromTime(right.scheduleStartTime))[0] ?? null;
+    }
+
+    return usable[0] ?? null;
+  }
+
+  private async withScheduleState(assignment: DriverAssignment): Promise<DriverAssignment> {
+    const shift = assignment.shift ?? 'MORNING';
+    const schedule = await this.schedules.findByBusAndShift(assignment.busId, shift);
+    const serverTime = nowIso();
+    const scheduleStartTime = schedule?.startTime ?? null;
+    const scheduleEndTime = schedule?.endTime ?? null;
+    const scheduleActive = schedule ? schedule.active && scheduleStartTime !== null && scheduleEndTime !== null : true;
+    const trackingWindowActive = schedule !== null && scheduleActive && isScheduleWindowActive(schedule);
+
+    return {
+      ...assignment,
+      shift,
+      scheduleStartTime,
+      scheduleEndTime,
+      scheduleActive,
+      autoStartDue: trackingWindowActive,
+      trackingWindowActive,
+      serverTime,
+      scheduleTimeZone: env.busScheduleTimeZone,
+    };
   }
 }
 
@@ -164,6 +223,9 @@ class AdminService {
     private readonly currentLocations: CurrentLocationRepository,
     private readonly routes: RouteRepository,
     private readonly stops: StopRepository,
+    private readonly users: UserRepository,
+    private readonly credentials: AuthCredentialRepository,
+    private readonly studentWhitelist: StudentWhitelistRepository,
   ) {}
 
   async dashboard() {
@@ -178,6 +240,60 @@ class AdminService {
       trips: await this.trips.list(),
       locations: await this.currentLocations.list(),
     };
+  }
+
+  async usersList(input: unknown) {
+    const query = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
+    const role = query.role === undefined ? undefined : parseUserRole(query.role);
+    return this.users.list({ role });
+  }
+
+  async createAdminUser(input: unknown) {
+    const body = parseObject(input);
+    const role = parseAdminRole(body.role ?? 'SUB_ADMIN');
+    const email = parseEmail(body.email);
+    const password = parsePassword(body.password);
+
+    const existingUser = await this.users.findByEmail(email);
+    if (existingUser) throw new AppError(409, 'EMAIL_ALREADY_REGISTERED', 'Email is already registered.');
+
+    const user = await this.users.create({
+      userId: `user_admin_${randomUUID()}`,
+      email,
+      role,
+      mustChangePassword: true,
+    });
+    await this.credentials.upsert(await hashPassword(user.userId, password));
+    return user;
+  }
+
+  async updateUserStatus(userId: string, input: unknown) {
+    const body = parseObject(input);
+    const status = parseAccountStatus(body.status);
+    const updated = await this.users.updateAccount(userId, { status });
+    if (!updated) throw notFound('USER_NOT_FOUND', 'User was not found.');
+    return updated;
+  }
+
+  async resetUserPassword(userId: string, input: unknown) {
+    const body = parseObject(input);
+    const password = parsePassword(body.password);
+    const user = await this.users.findById(userId);
+    if (!user) throw notFound('USER_NOT_FOUND', 'User was not found.');
+    await this.credentials.upsert(await hashPassword(user.userId, password));
+    const updated = await this.users.updateAccount(userId, { mustChangePassword: true, status: 'ACTIVE', active: true });
+    if (!updated) throw notFound('USER_NOT_FOUND', 'User was not found.');
+    return updated;
+  }
+
+  async studentWhitelistList() {
+    return this.studentWhitelist.list();
+  }
+
+  async upsertStudentWhitelist(adminUserId: string, input: unknown) {
+    const body = parseObject(input);
+    const emails = parseEmailList(body.emails);
+    return this.studentWhitelist.upsertMany(emails, adminUserId);
   }
 
   createBus(input: unknown) {
@@ -198,6 +314,7 @@ class AdminService {
       return {
         busId,
         startTime: parseNullableTime(record.startTime),
+        endTime: parseNullableTime(record.endTime),
       };
     });
     return this.schedules.upsertMany(shift, schedules);
@@ -228,7 +345,7 @@ class AdminService {
     if (unassignedBuses.length > 0) {
       await this.schedules.upsertMany(
         preset.shift,
-        unassignedBuses.map((bus) => ({ busId: bus.busId, startTime: null })),
+        unassignedBuses.map((bus) => ({ busId: bus.busId, startTime: null, endTime: null })),
       );
     }
     await this.schedules.clearMissingForShift(preset.shift, assignedBusIds);
@@ -282,7 +399,7 @@ class TripService {
     private readonly trips: TripRepository,
     private readonly buses: BusRepository,
     private readonly drivers: DriverRepository,
-    private readonly assignments: AssignmentRepository,
+    private readonly assignments: AssignmentService,
   ) {}
 
   list() {
@@ -317,13 +434,7 @@ class TripService {
     if (!driver.active) throw new AppError(403, 'DRIVER_DISABLED', 'Driver account is disabled.');
     if (!bus) throw notFound('BUS_NOT_FOUND', 'Bus was not found.');
 
-    const assignment = await this.assignments.findActiveByDriverId(driver.driverId);
-    if (!assignment) {
-      throw new AppError(403, 'BUS_NOT_ASSIGNED', 'Driver is not assigned to a bus for the active Admin preset.');
-    }
-    if (assignment.busId !== busId) {
-      throw new AppError(403, 'BUS_NOT_ASSIGNED', 'Driver is not assigned to this bus.');
-    }
+    await this.assignments.validateDriverBusAssignment(driver.driverId, busId);
 
     const existing = await this.trips.findActiveByBusId(busId);
     if (existing) {
@@ -488,6 +599,24 @@ class StudentService {
   }
 }
 
+class PasswordService {
+  constructor(
+    private readonly users: UserRepository,
+    private readonly credentials: AuthCredentialRepository,
+  ) {}
+
+  async changePassword(userId: string, input: unknown) {
+    const body = parseObject(input);
+    const password = parsePassword(body.password);
+    const user = await this.users.findById(userId);
+    if (!user) throw notFound('USER_NOT_FOUND', 'User was not found.');
+    await this.credentials.upsert(await hashPassword(user.userId, password));
+    const updated = await this.users.updateAccount(userId, { mustChangePassword: false });
+    if (!updated) throw notFound('USER_NOT_FOUND', 'User was not found.');
+    return updated;
+  }
+}
+
 export function computeBusRealtimeStatus(receivedAt: string, nowMs = Date.now()): BusRealtimeStatus {
   const receivedAtMs = Date.parse(receivedAt);
 
@@ -511,14 +640,15 @@ export function computeBusRealtimeStatus(receivedAt: string, nowMs = Date.now())
 export function createDomainServices(repositories: DomainRepositories, events: LocationEventBus = locationEventBus) {
   const buses = new BusService(repositories.buses);
   const drivers = new DriverService(repositories.drivers, repositories.users, repositories.authCredentials);
+  const assignments = new AssignmentService(repositories.assignments, repositories.drivers, repositories.buses, repositories.schedules);
 
   return {
     buses,
     drivers,
-    assignments: new AssignmentService(repositories.assignments, repositories.drivers, repositories.buses),
+    assignments,
     routes: new RouteService(repositories.routes),
     stops: new StopService(repositories.stops),
-    trips: new TripService(repositories.trips, repositories.buses, repositories.drivers, repositories.assignments),
+    trips: new TripService(repositories.trips, repositories.buses, repositories.drivers, assignments),
     locations: new LocationService(
       repositories.buses,
       repositories.trips,
@@ -527,6 +657,7 @@ export function createDomainServices(repositories: DomainRepositories, events: L
       events,
     ),
     students: new StudentService(repositories.students),
+    passwords: new PasswordService(repositories.users, repositories.authCredentials),
     admin: new AdminService(
       buses,
       drivers,
@@ -539,8 +670,39 @@ export function createDomainServices(repositories: DomainRepositories, events: L
       repositories.currentLocations,
       repositories.routes,
       repositories.stops,
+      repositories.users,
+      repositories.authCredentials,
+      repositories.studentWhitelist,
     ),
   };
+}
+
+function isScheduleWindowActive(schedule: BusSchedule): boolean {
+  if (!schedule.active || !schedule.startTime || !schedule.endTime) return false;
+  const current = currentMinutesInScheduleTimeZone();
+  const start = minutesFromTime(schedule.startTime);
+  const end = minutesFromTime(schedule.endTime);
+  if (start === end) return false;
+  if (start < end) return current >= start && current < end;
+  return current >= start || current < end;
+}
+
+function currentMinutesInScheduleTimeZone(now = new Date()): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: env.busScheduleTimeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const hour = Number(parts.find((part) => part.type === 'hour')?.value ?? 0);
+  const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? 0);
+  return hour * 60 + minute;
+}
+
+function minutesFromTime(value: string | null | undefined): number {
+  if (!value) return Number.MAX_SAFE_INTEGER;
+  const [hour = '0', minute = '0'] = value.split(':');
+  return Number(hour) * 60 + Number(minute);
 }
 
 function parseObject(value: unknown): Record<string, unknown> {
@@ -600,6 +762,27 @@ function parseDisplayNumber(value: unknown): string {
 function parseShift(value: unknown): BusShift {
   if (value === 'MORNING' || value === 'EVENING') return value;
   throw badRequest('INVALID_SHIFT', 'Shift must be MORNING or EVENING.');
+}
+
+function parseUserRole(value: unknown): UserRole {
+  if (value === 'STUDENT' || value === 'DRIVER' || value === 'SUPER_ADMIN' || value === 'SUB_ADMIN' || value === 'ADMIN') return value;
+  throw badRequest('INVALID_ROLE', 'Role must be SUPER_ADMIN, SUB_ADMIN, DRIVER, or STUDENT.');
+}
+
+function parseAdminRole(value: unknown): UserRole {
+  if (value === 'SUPER_ADMIN' || value === 'SUB_ADMIN') return value;
+  throw badRequest('INVALID_ROLE', 'Admin role must be SUPER_ADMIN or SUB_ADMIN.');
+}
+
+function parseAccountStatus(value: unknown): AccountStatus {
+  if (value === 'ACTIVE' || value === 'SUSPENDED' || value === 'BANNED' || value === 'REVOKED') return value;
+  throw badRequest('INVALID_STATUS', 'Status must be ACTIVE, SUSPENDED, BANNED, or REVOKED.');
+}
+
+function parseEmailList(value: unknown): string[] {
+  const emails = parseArray(value, 'emails').map(parseEmail);
+  if (emails.length === 0) throw badRequest('INVALID_EMAIL_LIST', 'At least one student email is required.');
+  return [...new Set(emails)];
 }
 
 function parseNullableTime(value: unknown): string | null {

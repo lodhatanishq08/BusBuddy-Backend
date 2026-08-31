@@ -15,6 +15,7 @@ const nativeAuthService = createNativeAuthService({
   sessions: repositories.authSessions,
   students: repositories.students,
   drivers: repositories.drivers,
+  studentWhitelist: repositories.studentWhitelist,
 });
 const authVerifier = nativeAuthService.createVerifier();
 const app = createApp({ repositories, services, nativeAuthService, authVerifier });

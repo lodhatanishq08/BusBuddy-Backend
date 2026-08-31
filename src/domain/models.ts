@@ -6,13 +6,16 @@ export interface Bus {
   active: boolean;
 }
 
-export type UserRole = 'STUDENT' | 'DRIVER' | 'ADMIN';
+export type UserRole = 'STUDENT' | 'DRIVER' | 'SUPER_ADMIN' | 'SUB_ADMIN' | 'ADMIN';
+export type AccountStatus = 'ACTIVE' | 'SUSPENDED' | 'BANNED' | 'REVOKED';
 
 export interface User {
   userId: string;
   email: string;
   role: UserRole;
   active: boolean;
+  status: AccountStatus;
+  mustChangePassword: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -65,6 +68,13 @@ export interface DriverAssignment {
   shift?: BusShift | null;
   assignedAt: string;
   active: boolean;
+  scheduleStartTime?: string | null;
+  scheduleEndTime?: string | null;
+  scheduleActive?: boolean;
+  autoStartDue?: boolean;
+  trackingWindowActive?: boolean;
+  serverTime?: string;
+  scheduleTimeZone?: string;
 }
 
 export type BusShift = 'MORNING' | 'EVENING';
@@ -73,8 +83,15 @@ export interface BusSchedule {
   busId: string;
   shift: BusShift;
   startTime: string | null;
+  endTime: string | null;
   active: boolean;
   updatedAt: string;
+}
+
+export interface StudentEmailWhitelistEntry {
+  email: string;
+  createdAt: string;
+  createdByUserId: string | null;
 }
 
 export interface AssignmentPresetMatch {

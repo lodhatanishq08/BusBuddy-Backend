@@ -65,6 +65,85 @@ describe('Phase 3 REST domain endpoints', () => {
     expect(missingResponse.body.error.code).toBe('ASSIGNMENT_NOT_FOUND');
   });
 
+  it('returns schedule timing state with the Driver assignment', async () => {
+    const scheduledApp = createApp({
+      authVerifier: testAuthVerifier,
+      repositories: createInMemoryRepositories({
+        assignments: [
+          {
+            driverId: 'driver_1',
+            busId: 'bus_9',
+            shift: 'MORNING',
+            assignedAt: '2026-08-17T00:00:00.000Z',
+            active: true,
+          },
+        ],
+        schedules: [
+          {
+            busId: 'bus_9',
+            shift: 'MORNING',
+            startTime: '00:00',
+            endTime: '23:59',
+            active: true,
+            updatedAt: '2026-08-17T00:00:00.000Z',
+          },
+        ],
+      }),
+    });
+
+    const response = await request(scheduledApp)
+      .get('/api/v1/drivers/me/assignment')
+      .set('Authorization', 'Bearer driver-one-token')
+      .expect(200);
+
+    expect(response.body.data).toMatchObject({
+      driverId: 'driver_1',
+      busId: 'bus_9',
+      shift: 'MORNING',
+      scheduleStartTime: '00:00',
+      scheduleEndTime: '23:59',
+      scheduleActive: true,
+      autoStartDue: true,
+      trackingWindowActive: true,
+      scheduleTimeZone: 'Asia/Kolkata',
+    });
+    expect(response.body.data.serverTime).toEqual(expect.any(String));
+  });
+
+  it('does not expose an assignment when that shift schedule is off', async () => {
+    const scheduledOffApp = createApp({
+      authVerifier: testAuthVerifier,
+      repositories: createInMemoryRepositories({
+        assignments: [
+          {
+            driverId: 'driver_1',
+            busId: 'bus_9',
+            shift: 'MORNING',
+            assignedAt: '2026-08-17T00:00:00.000Z',
+            active: true,
+          },
+        ],
+        schedules: [
+          {
+            busId: 'bus_9',
+            shift: 'MORNING',
+            startTime: null,
+            endTime: null,
+            active: false,
+            updatedAt: '2026-08-17T00:00:00.000Z',
+          },
+        ],
+      }),
+    });
+
+    const response = await request(scheduledOffApp)
+      .get('/api/v1/drivers/me/assignment')
+      .set('Authorization', 'Bearer driver-one-token')
+      .expect(404);
+
+    expect(response.body.error.code).toBe('ASSIGNMENT_NOT_FOUND');
+  });
+
   it('returns one bus by canonical ID', async () => {
     const response = await request(app).get('/api/v1/buses/bus_9').expect(200);
 
@@ -225,8 +304,8 @@ describe('Admin operations', () => {
       .send({
         shift: 'MORNING',
         schedules: [
-          { busId: 'bus_9', startTime: '07:30' },
-          { busId: 'bus_14', startTime: '07:45' },
+          { busId: 'bus_9', startTime: '07:30', endTime: '09:30' },
+          { busId: 'bus_14', startTime: '07:45', endTime: '09:45' },
         ],
       })
       .expect(200);
@@ -273,10 +352,68 @@ describe('Admin operations', () => {
           busId: 'bus_9',
           shift: 'MORNING',
           startTime: null,
+          endTime: null,
           active: false,
         }),
       ]),
     );
+  });
+
+  it('allows only Super Admins to manage users and student whitelist', async () => {
+    await request(app)
+      .get('/api/v1/admin/users')
+      .set('Authorization', 'Bearer sub-admin-token')
+      .expect(403);
+
+    const adminResponse = await request(app)
+      .post('/api/v1/admin/users/admins')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ email: 'ops.admin@example.edu', password: 'ops-password-42', role: 'SUB_ADMIN' })
+      .expect(201);
+
+    expect(adminResponse.body.data).toMatchObject({
+      email: 'ops.admin@example.edu',
+      role: 'SUB_ADMIN',
+      mustChangePassword: true,
+      status: 'ACTIVE',
+    });
+
+    await request(app)
+      .post('/api/v1/admin/student-whitelist')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ emails: ['allowed.student@example.edu'] })
+      .expect(201);
+
+    const usersResponse = await request(app)
+      .get('/api/v1/admin/users?role=SUB_ADMIN')
+      .set('Authorization', 'Bearer admin-token')
+      .expect(200);
+
+    expect(usersResponse.body.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          email: 'ops.admin@example.edu',
+          role: 'SUB_ADMIN',
+        }),
+      ]),
+    );
+  });
+
+  it('lets Sub-Admins update schedules but not create buses', async () => {
+    await request(app)
+      .patch('/api/v1/admin/schedules')
+      .set('Authorization', 'Bearer sub-admin-token')
+      .send({
+        shift: 'EVENING',
+        schedules: [{ busId: 'bus_9', startTime: '16:00', endTime: '18:00' }],
+      })
+      .expect(200);
+
+    await request(app)
+      .post('/api/v1/admin/buses')
+      .set('Authorization', 'Bearer sub-admin-token')
+      .send({ displayNumber: '15' })
+      .expect(403);
   });
 });
 
@@ -293,6 +430,9 @@ const testAuthVerifier: AuthVerifier = {
     }
     if (token === 'admin-token') {
       return { subjectId: 'user_admin_test', provider: 'busbuddy', email: 'admin@example.edu', role: 'ADMIN' };
+    }
+    if (token === 'sub-admin-token') {
+      return { subjectId: 'user_sub_admin_test', provider: 'busbuddy', email: 'subadmin@example.edu', role: 'SUB_ADMIN' };
     }
     throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
   },

@@ -24,6 +24,7 @@ function createDefaultOptions(): Required<ApiV1RouterOptions> {
     sessions: repositories.authSessions,
     students: repositories.students,
     drivers: repositories.drivers,
+    studentWhitelist: repositories.studentWhitelist,
   });
 
   return {
@@ -75,8 +76,32 @@ function authBody(
   };
 }
 
+function isAdminRole(role: AuthenticatedPrincipal['role']): boolean {
+  return role === 'SUPER_ADMIN' || role === 'SUB_ADMIN' || role === 'ADMIN';
+}
+
+function isSuperAdminRole(role: AuthenticatedPrincipal['role']): boolean {
+  return role === 'SUPER_ADMIN' || role === 'ADMIN';
+}
+
 function requireAdminPrincipal(principal: AuthenticatedPrincipal | undefined, res: { status(code: number): { json(body: unknown): void } }) {
-  if (principal?.role !== 'ADMIN') {
+  if (!isAdminRole(principal?.role)) {
+    res.status(403).json({ error: { code: 'ADMIN_ROLE_REQUIRED', message: 'Admin role is required.' } });
+    return null;
+  }
+  return principal;
+}
+
+function requireSuperAdminPrincipal(principal: AuthenticatedPrincipal | undefined, res: { status(code: number): { json(body: unknown): void } }) {
+  if (!isSuperAdminRole(principal?.role)) {
+    res.status(403).json({ error: { code: 'SUPER_ADMIN_ROLE_REQUIRED', message: 'Super Admin role is required.' } });
+    return null;
+  }
+  return principal;
+}
+
+function requireSchedulingAdminPrincipal(principal: AuthenticatedPrincipal | undefined, res: { status(code: number): { json(body: unknown): void } }) {
+  if (!isAdminRole(principal?.role)) {
     res.status(403).json({ error: { code: 'ADMIN_ROLE_REQUIRED', message: 'Admin role is required.' } });
     return null;
   }
@@ -145,6 +170,18 @@ apiV1Router.post(
   }),
 );
 
+apiV1Router.post(
+  '/auth/change-password',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (!req.principal?.subjectId) {
+      res.status(401).json({ error: { code: 'AUTH_REQUIRED', message: 'Authentication is required.' } });
+      return;
+    }
+    res.json(dataResponse(await services.passwords.changePassword(req.principal.subjectId, req.body ?? {})));
+  }),
+);
+
 apiV1Router.get(
   '/auth/me',
   requireAuth(authVerifier),
@@ -162,11 +199,66 @@ apiV1Router.get(
   }),
 );
 
+apiV1Router.get(
+  '/admin/users',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (!requireSuperAdminPrincipal(req.principal, res)) return;
+    res.json(dataResponse(await services.admin.usersList(req.query)));
+  }),
+);
+
+apiV1Router.post(
+  '/admin/users/admins',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (!requireSuperAdminPrincipal(req.principal, res)) return;
+    res.status(201).json(dataResponse(await services.admin.createAdminUser(req.body ?? {})));
+  }),
+);
+
+apiV1Router.patch(
+  '/admin/users/:userId/status',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (!requireSuperAdminPrincipal(req.principal, res)) return;
+    res.json(dataResponse(await services.admin.updateUserStatus(pathParam(req.params, 'userId'), req.body ?? {})));
+  }),
+);
+
+apiV1Router.patch(
+  '/admin/users/:userId/password',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (!requireSuperAdminPrincipal(req.principal, res)) return;
+    res.json(dataResponse(await services.admin.resetUserPassword(pathParam(req.params, 'userId'), req.body ?? {})));
+  }),
+);
+
+apiV1Router.get(
+  '/admin/student-whitelist',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (!requireSuperAdminPrincipal(req.principal, res)) return;
+    res.json(dataResponse(await services.admin.studentWhitelistList()));
+  }),
+);
+
+apiV1Router.post(
+  '/admin/student-whitelist',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    const principal = requireSuperAdminPrincipal(req.principal, res);
+    if (!principal) return;
+    res.status(201).json(dataResponse(await services.admin.upsertStudentWhitelist(principal.subjectId, req.body ?? {})));
+  }),
+);
+
 apiV1Router.post(
   '/admin/buses',
   requireAuth(authVerifier),
   asyncHandler(async (req, res) => {
-    if (!requireAdminPrincipal(req.principal, res)) return;
+    if (!requireSuperAdminPrincipal(req.principal, res)) return;
     res.status(201).json(dataResponse(await services.admin.createBus(req.body ?? {})));
   }),
 );
@@ -175,7 +267,7 @@ apiV1Router.post(
   '/admin/drivers',
   requireAuth(authVerifier),
   asyncHandler(async (req, res) => {
-    if (!requireAdminPrincipal(req.principal, res)) return;
+    if (!requireSuperAdminPrincipal(req.principal, res)) return;
     res.status(201).json(dataResponse(await services.admin.createDriver(req.body ?? {})));
   }),
 );
@@ -184,7 +276,7 @@ apiV1Router.patch(
   '/admin/schedules',
   requireAuth(authVerifier),
   asyncHandler(async (req, res) => {
-    if (!requireAdminPrincipal(req.principal, res)) return;
+    if (!requireSchedulingAdminPrincipal(req.principal, res)) return;
     res.json(dataResponse(await services.admin.saveSchedules(req.body ?? {})));
   }),
 );
@@ -193,7 +285,7 @@ apiV1Router.post(
   '/admin/assignment-presets',
   requireAuth(authVerifier),
   asyncHandler(async (req, res) => {
-    if (!requireAdminPrincipal(req.principal, res)) return;
+    if (!requireSchedulingAdminPrincipal(req.principal, res)) return;
     res.status(201).json(dataResponse(await services.admin.createPreset(req.body ?? {})));
   }),
 );
@@ -202,7 +294,7 @@ apiV1Router.post(
   '/admin/assignment-presets/:presetId/activate',
   requireAuth(authVerifier),
   asyncHandler(async (req, res) => {
-    const principal = requireAdminPrincipal(req.principal, res);
+    const principal = requireSchedulingAdminPrincipal(req.principal, res);
     if (!principal) return;
     res.json(dataResponse(await services.admin.activatePreset(principal.subjectId, pathParam(req.params, 'presetId'))));
   }),

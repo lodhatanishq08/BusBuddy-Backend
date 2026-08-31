@@ -12,9 +12,12 @@ import type {
   DriverAssignment,
   LocationHistorySample,
   Stop,
+  StudentEmailWhitelistEntry,
   StudentProfile,
   Trip,
   User,
+  UserRole,
+  AccountStatus,
 } from '../domain/models';
 import {
   seedAssignments,
@@ -38,6 +41,7 @@ import type {
   RouteRepository,
   StopRepository,
   StudentRepository,
+  StudentWhitelistRepository,
   TripRepository,
   UserRepository,
 } from './interfaces';
@@ -123,6 +127,10 @@ export class InMemoryAssignmentRepository implements AssignmentRepository {
     return this.assignments.find((assignment) => assignment.driverId === driverId && assignment.active) ?? null;
   }
 
+  async listActiveByDriverId(driverId: string): Promise<DriverAssignment[]> {
+    return this.assignments.filter((assignment) => assignment.driverId === driverId && assignment.active);
+  }
+
   async replaceActiveForShift(
     shift: BusShift,
     matches: Array<{ driverId: string; busId: string }>,
@@ -150,18 +158,32 @@ export class InMemoryAssignmentRepository implements AssignmentRepository {
 export class InMemoryScheduleRepository implements ScheduleRepository {
   private readonly schedules = new Map<string, BusSchedule>();
 
+  constructor(schedules: BusSchedule[] = []) {
+    for (const schedule of schedules) {
+      this.schedules.set(`${schedule.shift}:${schedule.busId}`, schedule);
+    }
+  }
+
   async list(): Promise<BusSchedule[]> {
     return [...this.schedules.values()];
   }
 
-  async upsertMany(shift: BusShift, schedules: Array<{ busId: string; startTime: string | null }>): Promise<BusSchedule[]> {
+  async findByBusAndShift(busId: string, shift: BusShift): Promise<BusSchedule | null> {
+    return this.schedules.get(`${shift}:${busId}`) ?? null;
+  }
+
+  async upsertMany(
+    shift: BusShift,
+    schedules: Array<{ busId: string; startTime: string | null; endTime?: string | null }>,
+  ): Promise<BusSchedule[]> {
     const now = new Date().toISOString();
     for (const schedule of schedules) {
       const next: BusSchedule = {
         busId: schedule.busId,
         shift,
         startTime: schedule.startTime,
-        active: schedule.startTime !== null,
+        endTime: schedule.endTime ?? null,
+        active: schedule.startTime !== null && (schedule.endTime ?? null) !== null,
         updatedAt: now,
       };
       this.schedules.set(`${shift}:${schedule.busId}`, next);
@@ -174,7 +196,7 @@ export class InMemoryScheduleRepository implements ScheduleRepository {
     const activeBusSet = new Set(activeBusIds);
     for (const [key, schedule] of this.schedules) {
       if (schedule.shift === shift && !activeBusSet.has(schedule.busId)) {
-        this.schedules.set(key, { ...schedule, startTime: null, active: false, updatedAt: now });
+        this.schedules.set(key, { ...schedule, startTime: null, endTime: null, active: false, updatedAt: now });
       }
     }
     return [...this.schedules.values()].filter((schedule) => schedule.shift === shift);
@@ -325,6 +347,11 @@ export class InMemoryUserRepository implements UserRepository {
     this.users = new Map(users.map((user) => [user.userId, user]));
   }
 
+  async list(filter: { role?: UserRole } = {}): Promise<User[]> {
+    const users = [...this.users.values()];
+    return filter.role ? users.filter((user) => user.role === filter.role) : users;
+  }
+
   async findById(userId: string): Promise<User | null> {
     return this.users.get(userId) ?? null;
   }
@@ -338,6 +365,7 @@ export class InMemoryUserRepository implements UserRepository {
     userId: string;
     email: string;
     role: User['role'];
+    mustChangePassword?: boolean;
   }): Promise<User> {
     const now = new Date().toISOString();
     const user: User = {
@@ -345,11 +373,31 @@ export class InMemoryUserRepository implements UserRepository {
       email: input.email.toLowerCase(),
       role: input.role,
       active: true,
+      status: 'ACTIVE',
+      mustChangePassword: input.mustChangePassword ?? false,
       createdAt: now,
       updatedAt: now,
     };
     this.users.set(user.userId, user);
     return user;
+  }
+
+  async updateAccount(
+    userId: string,
+    input: { status?: AccountStatus; active?: boolean; mustChangePassword?: boolean },
+  ): Promise<User | null> {
+    const user = this.users.get(userId);
+    if (!user) return null;
+    const status = input.status ?? user.status;
+    const updated: User = {
+      ...user,
+      status,
+      active: input.active ?? status === 'ACTIVE',
+      mustChangePassword: input.mustChangePassword ?? user.mustChangePassword,
+      updatedAt: new Date().toISOString(),
+    };
+    this.users.set(userId, updated);
+    return updated;
   }
 }
 
@@ -475,7 +523,31 @@ export class InMemoryStudentRepository implements StudentRepository {
   }
 }
 
-export function createInMemoryRepositories(options: { assignments?: DriverAssignment[] } = {}): DomainRepositories {
+export class InMemoryStudentWhitelistRepository implements StudentWhitelistRepository {
+  private readonly entries = new Map<string, StudentEmailWhitelistEntry>();
+
+  async list(): Promise<StudentEmailWhitelistEntry[]> {
+    return [...this.entries.values()].sort((left, right) => left.email.localeCompare(right.email));
+  }
+
+  async findByEmail(email: string): Promise<StudentEmailWhitelistEntry | null> {
+    return this.entries.get(email.toLowerCase()) ?? null;
+  }
+
+  async upsertMany(emails: string[], createdByUserId: string): Promise<StudentEmailWhitelistEntry[]> {
+    const now = new Date().toISOString();
+    for (const email of emails) {
+      this.entries.set(email.toLowerCase(), {
+        email: email.toLowerCase(),
+        createdAt: now,
+        createdByUserId,
+      });
+    }
+    return this.list();
+  }
+}
+
+export function createInMemoryRepositories(options: { assignments?: DriverAssignment[]; schedules?: BusSchedule[] } = {}): DomainRepositories {
   const driverOneUserId = 'user_driver_1';
   const driverTwoUserId = 'user_driver_2';
   const users = new InMemoryUserRepository([
@@ -484,6 +556,8 @@ export function createInMemoryRepositories(options: { assignments?: DriverAssign
       email: 'driver1@busbuddy.local',
       role: 'DRIVER',
       active: true,
+      status: 'ACTIVE',
+      mustChangePassword: false,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     },
@@ -492,6 +566,8 @@ export function createInMemoryRepositories(options: { assignments?: DriverAssign
       email: 'driver2@busbuddy.local',
       role: 'DRIVER',
       active: true,
+      status: 'ACTIVE',
+      mustChangePassword: false,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     },
@@ -506,7 +582,7 @@ export function createInMemoryRepositories(options: { assignments?: DriverAssign
       { ...seedDrivers[1], userId: driverTwoUserId },
     ]),
     assignments: new InMemoryAssignmentRepository(options.assignments),
-    schedules: new InMemoryScheduleRepository(),
+    schedules: new InMemoryScheduleRepository(options.schedules),
     assignmentPresets: new InMemoryAssignmentPresetRepository(),
     routes: new InMemoryRouteRepository(),
     stops: new InMemoryStopRepository(),
@@ -536,5 +612,6 @@ export function createInMemoryRepositories(options: { assignments?: DriverAssign
     ]),
     authSessions: new InMemoryAuthSessionRepository(),
     students: new InMemoryStudentRepository(users),
+    studentWhitelist: new InMemoryStudentWhitelistRepository(),
   };
 }

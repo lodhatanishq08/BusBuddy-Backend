@@ -7,6 +7,7 @@ import type {
   AuthSessionRepository,
   DriverRepository,
   StudentRepository,
+  StudentWhitelistRepository,
   UserRepository,
 } from '../../repositories/interfaces';
 import type { AuthenticatedPrincipal, AuthVerifier } from '../principal';
@@ -19,6 +20,7 @@ export interface NativeAuthRepositories {
   sessions: AuthSessionRepository;
   students: StudentRepository;
   drivers: DriverRepository;
+  studentWhitelist: StudentWhitelistRepository;
 }
 
 export interface AuthTokenPair {
@@ -82,6 +84,11 @@ export class NativeAuthService {
       throw badRequest('INVALID_NAME', 'Student name is required.');
     }
 
+    const allowedEmail = await this.repositories.studentWhitelist.findByEmail(email);
+    if (!allowedEmail) {
+      throw new AppError(403, 'STUDENT_NOT_WHITELISTED', 'This email is not approved for student registration.');
+    }
+
     const existing = await this.repositories.users.findByEmail(email);
     if (existing) {
       throw new AppError(409, 'EMAIL_ALREADY_REGISTERED', 'Email is already registered.');
@@ -120,7 +127,7 @@ export class NativeAuthService {
     const password = typeof input.password === 'string' ? input.password : '';
     const user = await this.repositories.users.findByEmail(email);
 
-    if (!user || !user.active) {
+    if (!user || !isAccountEnabled(user)) {
       throw new AppError(401, 'AUTH_INVALID', 'Email or password is incorrect.');
     }
 
@@ -148,7 +155,7 @@ export class NativeAuthService {
     }
 
     const user = await this.repositories.users.findById(session.userId);
-    if (!user || !user.active) {
+    if (!user || !isAccountEnabled(user)) {
       throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
     }
 
@@ -185,7 +192,7 @@ export class NativeAuthService {
       this.repositories.users.findById(payload.sub),
     ]);
 
-    if (!session || session.revokedAt || Date.parse(session.expiresAt) <= Date.now() || !user || !user.active) {
+    if (!session || session.revokedAt || Date.parse(session.expiresAt) <= Date.now() || !user || !isAccountEnabled(user)) {
       throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
     }
 
@@ -241,4 +248,8 @@ export class NativeAuthService {
 
 export function createNativeAuthService(repositories: NativeAuthRepositories) {
   return new NativeAuthService(repositories);
+}
+
+function isAccountEnabled(user: User): boolean {
+  return user.active && user.status === 'ACTIVE';
 }

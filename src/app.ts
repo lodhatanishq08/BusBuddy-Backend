@@ -31,6 +31,7 @@ export function createApp(options: AppOptions = {}) {
       sessions: repositories.authSessions,
       students: repositories.students,
       drivers: repositories.drivers,
+      studentWhitelist: repositories.studentWhitelist,
     });
   const authVerifier = options.authVerifier ?? nativeAuthService.createVerifier();
 

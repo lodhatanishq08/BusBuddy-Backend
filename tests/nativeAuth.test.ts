@@ -7,7 +7,8 @@ import { createDomainServices } from '../src/services/domainServices';
 
 describe('Phase 7B BusBuddy native authentication', () => {
   it('registers a student, returns a short-lived access token, and exposes /students/me', async () => {
-    const { app } = createTestApp();
+    const { app, repositories } = createTestApp();
+    await repositories.studentWhitelist.upsertMany(['student.native@example.edu'], 'user_admin_test');
 
     const registerResponse = await request(app)
       .post('/api/v1/auth/register')
@@ -49,7 +50,8 @@ describe('Phase 7B BusBuddy native authentication', () => {
   });
 
   it('logs in, rotates refresh sessions, updates preferences, and logs out', async () => {
-    const { app } = createTestApp();
+    const { app, repositories } = createTestApp();
+    await repositories.studentWhitelist.upsertMany(['student.login@example.edu'], 'user_admin_test');
 
     await request(app).post('/api/v1/auth/register').send({
       email: 'student.login@example.edu',
@@ -119,7 +121,7 @@ describe('Phase 7B BusBuddy native authentication', () => {
     const admin = await repositories.users.create({
       userId: 'user_admin_test',
       email: 'admin.native@example.edu',
-      role: 'ADMIN',
+      role: 'SUPER_ADMIN',
     });
     await repositories.authCredentials.upsert(await hashPassword(admin.userId, 'admin-horse-42'));
 
@@ -131,7 +133,7 @@ describe('Phase 7B BusBuddy native authentication', () => {
     expect(loginResponse.body.data).toMatchObject({
       user: {
         email: 'admin.native@example.edu',
-        role: 'ADMIN',
+        role: 'SUPER_ADMIN',
       },
       accessToken: expect.any(String),
     });
@@ -145,12 +147,13 @@ describe('Phase 7B BusBuddy native authentication', () => {
 
     expect(meResponse.body.data).toMatchObject({
       email: 'admin.native@example.edu',
-      role: 'ADMIN',
+      role: 'SUPER_ADMIN',
     });
   });
 
   it('rejects wrong passwords without creating a session', async () => {
-    const { app } = createTestApp();
+    const { app, repositories } = createTestApp();
+    await repositories.studentWhitelist.upsertMany(['student.invalid@example.edu'], 'user_admin_test');
 
     await request(app).post('/api/v1/auth/register').send({
       email: 'student.invalid@example.edu',

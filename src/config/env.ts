@@ -45,6 +45,7 @@ export const env = {
   busOfflineAfterSeconds: parsePositiveInteger(process.env.BUS_OFFLINE_AFTER_SECONDS, defaultOfflineAfterSeconds),
   busStatusSweepSeconds: parsePositiveInteger(process.env.BUS_STATUS_SWEEP_SECONDS, 5),
   locationHistorySampleSeconds: parsePositiveInteger(process.env.LOCATION_HISTORY_SAMPLE_SECONDS, 15),
+  busScheduleTimeZone: process.env.BUS_SCHEDULE_TIME_ZONE ?? 'Asia/Kolkata',
   jwtSecret:
     process.env.JWT_SECRET ??
     (process.env.NODE_ENV === 'production' ? '' : 'development-only-busbuddy-jwt-secret-change-before-production'),
