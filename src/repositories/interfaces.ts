@@ -41,6 +41,7 @@ export interface DriverRepository {
     displayName: string;
     active?: boolean;
   }): Promise<Driver>;
+  deleteByUserId(userId: string): Promise<Driver | null>;
 }
 
 export interface AssignmentRepository {
@@ -109,6 +110,7 @@ export interface UserRepository {
     mustChangePassword?: boolean;
   }): Promise<User>;
   updateAccount(userId: string, input: { status?: AccountStatus; active?: boolean; mustChangePassword?: boolean }): Promise<User | null>;
+  deleteById(userId: string): Promise<User | null>;
 }
 
 export interface AuthCredentialRepository {

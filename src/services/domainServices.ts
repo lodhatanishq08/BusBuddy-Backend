@@ -286,6 +286,21 @@ class AdminService {
     return updated;
   }
 
+  async deleteUser(userId: string) {
+    const user = await this.users.findById(userId);
+    if (!user) throw notFound('USER_NOT_FOUND', 'User was not found.');
+    if (user.role === 'DRIVER') {
+      const driver = await this.driverRepository.findByUserId(userId);
+      const hasTripHistory = driver ? (await this.trips.list()).some((trip) => trip.driverId === driver.driverId) : false;
+      if (!hasTripHistory) {
+        await this.driverRepository.deleteByUserId(userId);
+      }
+    }
+    const deleted = await this.users.deleteById(userId);
+    if (!deleted) throw notFound('USER_NOT_FOUND', 'User was not found.');
+    return deleted;
+  }
+
   async studentWhitelistList() {
     return this.studentWhitelist.list();
   }

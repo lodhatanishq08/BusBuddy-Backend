@@ -110,6 +110,13 @@ export class InMemoryDriverRepository implements DriverRepository {
     this.drivers.set(driver.driverId, driver);
     return driver;
   }
+
+  async deleteByUserId(userId: string): Promise<Driver | null> {
+    const driver = [...this.drivers.values()].find((candidate) => candidate.userId === userId);
+    if (!driver) return null;
+    this.drivers.delete(driver.driverId);
+    return driver;
+  }
 }
 
 export class InMemoryAssignmentRepository implements AssignmentRepository {
@@ -398,6 +405,13 @@ export class InMemoryUserRepository implements UserRepository {
     };
     this.users.set(userId, updated);
     return updated;
+  }
+
+  async deleteById(userId: string): Promise<User | null> {
+    const user = this.users.get(userId);
+    if (!user) return null;
+    this.users.delete(userId);
+    return user;
   }
 }
 

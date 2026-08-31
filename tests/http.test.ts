@@ -397,6 +397,24 @@ describe('Admin operations', () => {
         }),
       ]),
     );
+
+    await request(app)
+      .delete(`/api/v1/admin/users/${adminResponse.body.data.userId}`)
+      .set('Authorization', 'Bearer admin-token')
+      .expect(200);
+
+    const afterDeleteResponse = await request(app)
+      .get('/api/v1/admin/users?role=SUB_ADMIN')
+      .set('Authorization', 'Bearer admin-token')
+      .expect(200);
+
+    expect(afterDeleteResponse.body.data).not.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          email: 'ops.admin@example.edu',
+        }),
+      ]),
+    );
   });
 
   it('lets Sub-Admins update schedules but not create buses', async () => {

@@ -235,6 +235,15 @@ apiV1Router.patch(
   }),
 );
 
+apiV1Router.delete(
+  '/admin/users/:userId',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (!requireSuperAdminPrincipal(req.principal, res)) return;
+    res.json(dataResponse(await services.admin.deleteUser(pathParam(req.params, 'userId'))));
+  }),
+);
+
 apiV1Router.get(
   '/admin/student-whitelist',
   requireAuth(authVerifier),

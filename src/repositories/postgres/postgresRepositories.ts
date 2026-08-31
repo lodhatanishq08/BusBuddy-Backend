@@ -291,6 +291,10 @@ export class PostgresDriverRepository implements DriverRepository {
     );
     return mapDriver(result.rows[0]);
   }
+
+  async deleteByUserId(userId: string): Promise<Driver | null> {
+    return one(await this.db.query('DELETE FROM drivers WHERE user_id = $1 RETURNING *', [userId]), mapDriver);
+  }
 }
 
 export class PostgresAssignmentRepository implements AssignmentRepository {
@@ -701,6 +705,10 @@ export class PostgresUserRepository implements UserRepository {
       ),
       mapUser,
     );
+  }
+
+  async deleteById(userId: string): Promise<User | null> {
+    return one(await this.db.query('DELETE FROM users WHERE user_id = $1 RETURNING *', [userId]), mapUser);
   }
 }
 
