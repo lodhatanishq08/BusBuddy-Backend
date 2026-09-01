@@ -2,6 +2,7 @@ import type {
   AuthCredential,
   AuthSession,
   AssignmentPreset,
+  BusBuddyNotification,
   Bus,
   BusRoute,
   BusSchedule,
@@ -67,7 +68,16 @@ export interface AssignmentPresetRepository {
     shift: BusShift;
     matches: Array<{ driverId: string; busId: string }>;
   }): Promise<AssignmentPreset>;
+  update(
+    presetId: string,
+    input: {
+      name: string;
+      shift: BusShift;
+      matches: Array<{ driverId: string; busId: string }>;
+    },
+  ): Promise<AssignmentPreset | null>;
   activate(presetId: string): Promise<AssignmentPreset | null>;
+  delete(presetId: string): Promise<AssignmentPreset | null>;
 }
 
 export interface RouteRepository {
@@ -84,6 +94,7 @@ export interface TripRepository {
   list(): Promise<Trip[]>;
   findById(tripId: string): Promise<Trip | null>;
   findActiveByBusId(busId: string): Promise<Trip | null>;
+  findLatestByBusId(busId: string): Promise<Trip | null>;
   create(trip: Trip): Promise<Trip>;
   complete(tripId: string, endedAt: string): Promise<Trip | null>;
 }
@@ -127,6 +138,7 @@ export interface AuthSessionRepository {
 }
 
 export interface StudentRepository {
+  list(filter?: { busId?: string }): Promise<StudentProfile[]>;
   findById(studentId: string): Promise<StudentProfile | null>;
   findByUserId(userId: string): Promise<StudentProfile | null>;
   create(input: {
@@ -158,6 +170,25 @@ export interface StudentWhitelistRepository {
   upsertMany(emails: string[], createdByUserId: string): Promise<StudentEmailWhitelistEntry[]>;
 }
 
+export interface NotificationRepository {
+  listForUser(userId: string, limit?: number): Promise<BusBuddyNotification[]>;
+  create(input: {
+    notificationId: string;
+    type: BusBuddyNotification['type'];
+    audience: BusBuddyNotification['audience'];
+    userId: string;
+    busId?: string | null;
+    tripId?: string | null;
+    title: string;
+    body: string;
+    priority?: BusBuddyNotification['priority'];
+    actionUrl?: string | null;
+    dedupeKey: string;
+    sentAt?: string | null;
+  }): Promise<BusBuddyNotification>;
+  markRead(notificationId: string, userId: string, readAt: string): Promise<BusBuddyNotification | null>;
+}
+
 export interface DomainRepositories {
   buses: BusRepository;
   drivers: DriverRepository;
@@ -174,4 +205,5 @@ export interface DomainRepositories {
   authSessions: AuthSessionRepository;
   students: StudentRepository;
   studentWhitelist: StudentWhitelistRepository;
+  notifications: NotificationRepository;
 }

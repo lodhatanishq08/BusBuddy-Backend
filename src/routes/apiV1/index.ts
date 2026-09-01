@@ -299,6 +299,15 @@ apiV1Router.post(
   }),
 );
 
+apiV1Router.patch(
+  '/admin/assignment-presets/:presetId',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (!requireSchedulingAdminPrincipal(req.principal, res)) return;
+    res.json(dataResponse(await services.admin.updatePreset(pathParam(req.params, 'presetId'), req.body ?? {})));
+  }),
+);
+
 apiV1Router.post(
   '/admin/assignment-presets/:presetId/activate',
   requireAuth(authVerifier),
@@ -306,6 +315,15 @@ apiV1Router.post(
     const principal = requireSchedulingAdminPrincipal(req.principal, res);
     if (!principal) return;
     res.json(dataResponse(await services.admin.activatePreset(principal.subjectId, pathParam(req.params, 'presetId'))));
+  }),
+);
+
+apiV1Router.delete(
+  '/admin/assignment-presets/:presetId',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (!requireSchedulingAdminPrincipal(req.principal, res)) return;
+    res.json(dataResponse(await services.admin.deletePreset(pathParam(req.params, 'presetId'))));
   }),
 );
 
@@ -318,6 +336,30 @@ apiV1Router.get(
       return;
     }
     res.json(dataResponse(await services.students.getForUser(req.principal.subjectId)));
+  }),
+);
+
+apiV1Router.get(
+  '/students/me/notifications',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (req.principal?.role !== 'STUDENT') {
+      res.status(403).json({ error: { code: 'STUDENT_ROLE_REQUIRED', message: 'Student role is required.' } });
+      return;
+    }
+    res.json(dataResponse(await services.notifications.listForUser(req.principal.subjectId)));
+  }),
+);
+
+apiV1Router.patch(
+  '/students/me/notifications/:notificationId/read',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    if (req.principal?.role !== 'STUDENT') {
+      res.status(403).json({ error: { code: 'STUDENT_ROLE_REQUIRED', message: 'Student role is required.' } });
+      return;
+    }
+    res.json(dataResponse(await services.notifications.markRead(req.principal.subjectId, pathParam(req.params, 'notificationId'))));
   }),
 );
 
@@ -424,6 +466,13 @@ apiV1Router.get(
   '/buses/:busId/active-trip',
   asyncHandler(async (req, res) => {
     res.json(dataResponse(await services.trips.getActiveForBus(pathParam(req.params, 'busId'))));
+  }),
+);
+
+apiV1Router.get(
+  '/buses/:busId/live-state',
+  asyncHandler(async (req, res) => {
+    res.json(dataResponse(await services.liveStates.getForBus(pathParam(req.params, 'busId'))));
   }),
 );
 

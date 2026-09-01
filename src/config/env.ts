@@ -7,6 +7,9 @@ const defaultStaleAfterSeconds = 15;
 const defaultOfflineAfterSeconds = 60;
 const defaultAccessTokenSeconds = 15 * 60;
 const defaultRefreshTokenDays = 30;
+const defaultLastLocationVisibleMinutes = 180;
+const defaultArrivingSoonMinutes = 5;
+const defaultNearStopMeters = 400;
 
 function parsePort(value: string | undefined): number {
   if (!value) return defaultPort;
@@ -45,6 +48,9 @@ export const env = {
   busOfflineAfterSeconds: parsePositiveInteger(process.env.BUS_OFFLINE_AFTER_SECONDS, defaultOfflineAfterSeconds),
   busStatusSweepSeconds: parsePositiveInteger(process.env.BUS_STATUS_SWEEP_SECONDS, 5),
   locationHistorySampleSeconds: parsePositiveInteger(process.env.LOCATION_HISTORY_SAMPLE_SECONDS, 15),
+  lastLocationVisibleMinutes: parsePositiveInteger(process.env.LAST_LOCATION_VISIBLE_MINUTES, defaultLastLocationVisibleMinutes),
+  notificationArrivingSoonMinutes: parsePositiveInteger(process.env.NOTIFICATION_ARRIVING_SOON_MINUTES, defaultArrivingSoonMinutes),
+  notificationNearStopMeters: parsePositiveInteger(process.env.NOTIFICATION_NEAR_STOP_METERS, defaultNearStopMeters),
   busScheduleTimeZone: process.env.BUS_SCHEDULE_TIME_ZONE ?? 'Asia/Kolkata',
   jwtSecret:
     process.env.JWT_SECRET ??

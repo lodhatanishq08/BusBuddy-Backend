@@ -109,6 +109,58 @@ export interface AssignmentPreset {
   updatedAt: string;
 }
 
+export type BusTripState =
+  | 'NO_TRIP_SCHEDULED_NOW'
+  | 'WAITING_FOR_SHIFT'
+  | 'WAITING_FOR_DRIVER'
+  | 'TRIP_ACTIVE'
+  | 'TRIP_COMPLETED'
+  | 'SHIFT_ENDED';
+
+export type LocationSignalState = 'LIVE' | 'STALE' | 'OFFLINE' | 'NO_LOCATION_YET' | 'HIDDEN';
+
+export interface BusLiveState {
+  busId: string;
+  tripState: BusTripState;
+  locationState: LocationSignalState;
+  withinShiftWindow: boolean;
+  shift: BusShift | null;
+  scheduleStartTime: string | null;
+  scheduleEndTime: string | null;
+  activeTripId: string | null;
+  lastTripId: string | null;
+  location: CurrentBusLocation | null;
+  lastUpdatedAt: string | null;
+  message: string;
+}
+
+export type NotificationType =
+  | 'BUS_STARTED'
+  | 'BUS_ARRIVING_SOON'
+  | 'BUS_NEAR_STOP'
+  | 'BUS_LOCATION_UNAVAILABLE'
+  | 'DRIVER_NOT_STARTED';
+
+export type NotificationAudience = 'STUDENT' | 'DRIVER' | 'ADMIN';
+export type NotificationPriority = 'LOW' | 'NORMAL' | 'HIGH';
+
+export interface BusBuddyNotification {
+  notificationId: string;
+  type: NotificationType;
+  audience: NotificationAudience;
+  userId: string;
+  busId: string | null;
+  tripId: string | null;
+  title: string;
+  body: string;
+  priority: NotificationPriority;
+  actionUrl: string | null;
+  dedupeKey: string;
+  readAt: string | null;
+  createdAt: string;
+  sentAt: string | null;
+}
+
 export interface BusRoute {
   routeId: string;
   name: string;

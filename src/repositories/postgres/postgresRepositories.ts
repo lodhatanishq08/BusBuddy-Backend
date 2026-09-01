@@ -3,6 +3,7 @@ import type {
   AuthCredential,
   AuthSession,
   AssignmentPreset,
+  BusBuddyNotification,
   Bus,
   BusRealtimeStatus,
   BusRoute,
@@ -32,6 +33,7 @@ import type {
   DomainRepositories,
   DriverRepository,
   LocationHistoryRepository,
+  NotificationRepository,
   RouteRepository,
   StopRepository,
   StudentWhitelistRepository,
@@ -203,6 +205,25 @@ function mapSession(row: Record<string, unknown>): AuthSession {
     expiresAt: iso(row.expires_at as Date | string) ?? '',
     revokedAt: iso(row.revoked_at as Date | string | null),
     createdAt: iso(row.created_at as Date | string) ?? '',
+  };
+}
+
+function mapNotification(row: Record<string, unknown>): BusBuddyNotification {
+  return {
+    notificationId: String(row.notification_id),
+    type: String(row.type) as BusBuddyNotification['type'],
+    audience: String(row.audience) as BusBuddyNotification['audience'],
+    userId: String(row.user_id),
+    busId: row.bus_id === null ? null : String(row.bus_id),
+    tripId: row.trip_id === null ? null : String(row.trip_id),
+    title: String(row.title),
+    body: String(row.body),
+    priority: String(row.priority) as BusBuddyNotification['priority'],
+    actionUrl: row.action_url === null ? null : String(row.action_url),
+    dedupeKey: String(row.dedupe_key),
+    readAt: iso(row.read_at as Date | string | null),
+    createdAt: iso(row.created_at as Date | string) ?? '',
+    sentAt: iso(row.sent_at as Date | string | null),
   };
 }
 
@@ -458,6 +479,56 @@ export class PostgresAssignmentPresetRepository implements AssignmentPresetRepos
     await this.pool.query('UPDATE assignment_presets SET active = true, updated_at = now() WHERE preset_id = $1', [presetId]);
     return this.findById(presetId);
   }
+
+  async update(
+    presetId: string,
+    input: {
+      name: string;
+      shift: BusShift;
+      matches: Array<{ driverId: string; busId: string }>;
+    },
+  ): Promise<AssignmentPreset | null> {
+    const existing = await this.findById(presetId);
+    if (!existing) return null;
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `
+          UPDATE assignment_presets
+          SET name = $2,
+              shift = $3,
+              active = CASE WHEN shift = $3 THEN active ELSE false END,
+              updated_at = now()
+          WHERE preset_id = $1
+        `,
+        [presetId, input.name, input.shift],
+      );
+      await client.query('DELETE FROM assignment_preset_matches WHERE preset_id = $1', [presetId]);
+      for (const match of input.matches) {
+        await client.query(
+          `
+            INSERT INTO assignment_preset_matches(preset_id, bus_id, driver_id)
+            VALUES ($1, $2, $3)
+          `,
+          [presetId, match.busId, match.driverId],
+        );
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    return this.findById(presetId);
+  }
+
+  async delete(presetId: string): Promise<AssignmentPreset | null> {
+    return one(await this.pool.query('DELETE FROM assignment_presets WHERE preset_id = $1 RETURNING *', [presetId]), mapPreset);
+  }
 }
 
 function presetSelect(suffix: string) {
@@ -523,6 +594,10 @@ export class PostgresTripRepository implements TripRepository {
 
   async findActiveByBusId(busId: string): Promise<Trip | null> {
     return one(await this.db.query("SELECT * FROM trips WHERE bus_id = $1 AND status = 'ACTIVE'", [busId]), mapTrip);
+  }
+
+  async findLatestByBusId(busId: string): Promise<Trip | null> {
+    return one(await this.db.query('SELECT * FROM trips WHERE bus_id = $1 ORDER BY started_at DESC LIMIT 1', [busId]), mapTrip);
   }
 
   async create(trip: Trip): Promise<Trip> {
@@ -814,6 +889,13 @@ const studentSelect = `
 export class PostgresStudentRepository implements StudentRepository {
   constructor(private readonly pool: Pool) {}
 
+  async list(filter: { busId?: string } = {}): Promise<StudentProfile[]> {
+    const result = filter.busId
+      ? await this.pool.query(`${studentSelect} WHERE student_preferences.bus_id = $1 ORDER BY students.name`, [filter.busId])
+      : await this.pool.query(`${studentSelect} ORDER BY students.name`);
+    return result.rows.map(mapStudent);
+  }
+
   async findById(studentId: string): Promise<StudentProfile | null> {
     return one(await this.pool.query(`${studentSelect} WHERE students.student_id = $1`, [studentId]), mapStudent);
   }
@@ -963,6 +1045,76 @@ export class PostgresStudentWhitelistRepository implements StudentWhitelistRepos
   }
 }
 
+export class PostgresNotificationRepository implements NotificationRepository {
+  constructor(private readonly db: Queryable) {}
+
+  async listForUser(userId: string, limit = 50): Promise<BusBuddyNotification[]> {
+    const result = await this.db.query(
+      'SELECT * FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2',
+      [userId, limit],
+    );
+    return result.rows.map(mapNotification);
+  }
+
+  async create(input: {
+    notificationId: string;
+    type: BusBuddyNotification['type'];
+    audience: BusBuddyNotification['audience'];
+    userId: string;
+    busId?: string | null;
+    tripId?: string | null;
+    title: string;
+    body: string;
+    priority?: BusBuddyNotification['priority'];
+    actionUrl?: string | null;
+    dedupeKey: string;
+    sentAt?: string | null;
+  }): Promise<BusBuddyNotification> {
+    const result = await this.db.query(
+      `
+        INSERT INTO notifications(
+          notification_id, type, audience, user_id, bus_id, trip_id,
+          title, body, priority, action_url, dedupe_key, sent_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, COALESCE($12::timestamptz, now()))
+        ON CONFLICT (dedupe_key) DO UPDATE
+        SET dedupe_key = EXCLUDED.dedupe_key
+        RETURNING *
+      `,
+      [
+        input.notificationId,
+        input.type,
+        input.audience,
+        input.userId,
+        input.busId ?? null,
+        input.tripId ?? null,
+        input.title,
+        input.body,
+        input.priority ?? 'NORMAL',
+        input.actionUrl ?? null,
+        input.dedupeKey,
+        input.sentAt ?? null,
+      ],
+    );
+    return mapNotification(result.rows[0]);
+  }
+
+  async markRead(notificationId: string, userId: string, readAt: string): Promise<BusBuddyNotification | null> {
+    return one(
+      await this.db.query(
+        `
+          UPDATE notifications
+          SET read_at = $3
+          WHERE notification_id = $1 AND user_id = $2
+          RETURNING *
+        `,
+        [notificationId, userId, readAt],
+      ),
+      mapNotification,
+    );
+  }
+}
+
 export function createPostgresRepositories(pool: Pool): DomainRepositories {
   return {
     buses: new PostgresBusRepository(pool),
@@ -980,5 +1132,6 @@ export function createPostgresRepositories(pool: Pool): DomainRepositories {
     authSessions: new PostgresAuthSessionRepository(pool),
     students: new PostgresStudentRepository(pool),
     studentWhitelist: new PostgresStudentWhitelistRepository(pool),
+    notifications: new PostgresNotificationRepository(pool),
   };
 }

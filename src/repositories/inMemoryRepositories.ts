@@ -3,6 +3,7 @@ import type {
   AuthCredential,
   AuthSession,
   AssignmentPreset,
+  BusBuddyNotification,
   Bus,
   BusRoute,
   BusSchedule,
@@ -38,6 +39,7 @@ import type {
   DriverRepository,
   DomainRepositories,
   LocationHistoryRepository,
+  NotificationRepository,
   RouteRepository,
   StopRepository,
   StudentRepository,
@@ -252,6 +254,35 @@ export class InMemoryAssignmentPresetRepository implements AssignmentPresetRepos
     }
     return this.presets.get(presetId) ?? null;
   }
+
+  async update(
+    presetId: string,
+    input: {
+      name: string;
+      shift: BusShift;
+      matches: Array<{ driverId: string; busId: string }>;
+    },
+  ): Promise<AssignmentPreset | null> {
+    const preset = this.presets.get(presetId);
+    if (!preset) return null;
+    const updated = {
+      ...preset,
+      name: input.name,
+      shift: input.shift,
+      matches: [...input.matches],
+      active: input.shift === preset.shift ? preset.active : false,
+      updatedAt: new Date().toISOString(),
+    };
+    this.presets.set(presetId, updated);
+    return updated;
+  }
+
+  async delete(presetId: string): Promise<AssignmentPreset | null> {
+    const preset = this.presets.get(presetId);
+    if (!preset) return null;
+    this.presets.delete(presetId);
+    return preset;
+  }
 }
 
 export class InMemoryRouteRepository implements RouteRepository {
@@ -297,6 +328,12 @@ export class InMemoryTripRepository implements TripRepository {
 
   async findActiveByBusId(busId: string): Promise<Trip | null> {
     return [...this.trips.values()].find((trip) => trip.busId === busId && trip.status === 'ACTIVE') ?? null;
+  }
+
+  async findLatestByBusId(busId: string): Promise<Trip | null> {
+    return [...this.trips.values()]
+      .filter((trip) => trip.busId === busId)
+      .sort((left, right) => Date.parse(right.startedAt) - Date.parse(left.startedAt))[0] ?? null;
   }
 
   async create(trip: Trip): Promise<Trip> {
@@ -476,6 +513,11 @@ export class InMemoryStudentRepository implements StudentRepository {
 
   constructor(private readonly users: UserRepository) {}
 
+  async list(filter: { busId?: string } = {}): Promise<StudentProfile[]> {
+    const students = [...this.students.values()];
+    return filter.busId ? students.filter((student) => student.busId === filter.busId) : students;
+  }
+
   async findById(studentId: string): Promise<StudentProfile | null> {
     return this.students.get(studentId) ?? null;
   }
@@ -561,6 +603,68 @@ export class InMemoryStudentWhitelistRepository implements StudentWhitelistRepos
   }
 }
 
+export class InMemoryNotificationRepository implements NotificationRepository {
+  private readonly notifications = new Map<string, BusBuddyNotification>();
+  private readonly dedupeKeys = new Map<string, string>();
+
+  async listForUser(userId: string, limit = 50): Promise<BusBuddyNotification[]> {
+    return [...this.notifications.values()]
+      .filter((notification) => notification.userId === userId)
+      .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+      .slice(0, limit);
+  }
+
+  async create(input: {
+    notificationId: string;
+    type: BusBuddyNotification['type'];
+    audience: BusBuddyNotification['audience'];
+    userId: string;
+    busId?: string | null;
+    tripId?: string | null;
+    title: string;
+    body: string;
+    priority?: BusBuddyNotification['priority'];
+    actionUrl?: string | null;
+    dedupeKey: string;
+    sentAt?: string | null;
+  }): Promise<BusBuddyNotification> {
+    const existingId = this.dedupeKeys.get(input.dedupeKey);
+    if (existingId) {
+      const existing = this.notifications.get(existingId);
+      if (existing) return existing;
+    }
+
+    const now = new Date().toISOString();
+    const notification: BusBuddyNotification = {
+      notificationId: input.notificationId,
+      type: input.type,
+      audience: input.audience,
+      userId: input.userId,
+      busId: input.busId ?? null,
+      tripId: input.tripId ?? null,
+      title: input.title,
+      body: input.body,
+      priority: input.priority ?? 'NORMAL',
+      actionUrl: input.actionUrl ?? null,
+      dedupeKey: input.dedupeKey,
+      readAt: null,
+      createdAt: now,
+      sentAt: input.sentAt ?? now,
+    };
+    this.notifications.set(notification.notificationId, notification);
+    this.dedupeKeys.set(notification.dedupeKey, notification.notificationId);
+    return notification;
+  }
+
+  async markRead(notificationId: string, userId: string, readAt: string): Promise<BusBuddyNotification | null> {
+    const notification = this.notifications.get(notificationId);
+    if (!notification || notification.userId !== userId) return null;
+    const updated = { ...notification, readAt };
+    this.notifications.set(notificationId, updated);
+    return updated;
+  }
+}
+
 export function createInMemoryRepositories(options: { assignments?: DriverAssignment[]; schedules?: BusSchedule[] } = {}): DomainRepositories {
   const driverOneUserId = 'user_driver_1';
   const driverTwoUserId = 'user_driver_2';
@@ -627,5 +731,6 @@ export function createInMemoryRepositories(options: { assignments?: DriverAssign
     authSessions: new InMemoryAuthSessionRepository(),
     students: new InMemoryStudentRepository(users),
     studentWhitelist: new InMemoryStudentWhitelistRepository(),
+    notifications: new InMemoryNotificationRepository(),
   };
 }

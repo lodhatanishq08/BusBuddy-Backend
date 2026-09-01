@@ -4,6 +4,8 @@ import { AppError, badRequest, notFound } from '../domain/errors';
 import type {
   AssignmentPresetMatch,
   AccountStatus,
+  BusLiveState,
+  BusBuddyNotification,
   BusRealtimeStatus,
   BusSchedule,
   BusShift,
@@ -36,6 +38,7 @@ import type {
   StudentWhitelistRepository,
   TripRepository,
   UserRepository,
+  NotificationRepository,
 } from '../repositories/interfaces';
 import { nowIso } from '../websocket/protocol';
 import { locationEventBus, type LocationEventBus } from './locationEvents';
@@ -349,6 +352,27 @@ class AdminService {
     });
   }
 
+  async updatePreset(presetId: string, input: unknown) {
+    const existing = await this.presets.findById(presetId);
+    if (!existing) throw notFound('PRESET_NOT_FOUND', 'Assignment preset was not found.');
+    if (existing.active) {
+      throw new AppError(409, 'ACTIVE_PRESET_LOCKED', 'Activate another preset before editing this active preset.');
+    }
+
+    const body = parseObject(input);
+    const shift = parseShift(body.shift);
+    const matches = parseMatches(body.matches);
+
+    await this.assertMatchesExist(matches);
+    const updated = await this.presets.update(presetId, {
+      name: parseRequiredText(body.name, 'Preset name'),
+      shift,
+      matches,
+    });
+    if (!updated) throw notFound('PRESET_NOT_FOUND', 'Assignment preset was not found.');
+    return updated;
+  }
+
   async activatePreset(adminUserId: string, presetId: string) {
     const preset = await this.presets.activate(presetId);
     if (!preset) throw notFound('PRESET_NOT_FOUND', 'Assignment preset was not found.');
@@ -366,6 +390,18 @@ class AdminService {
     await this.schedules.clearMissingForShift(preset.shift, assignedBusIds);
 
     return preset;
+  }
+
+  async deletePreset(presetId: string) {
+    const existing = await this.presets.findById(presetId);
+    if (!existing) throw notFound('PRESET_NOT_FOUND', 'Assignment preset was not found.');
+    if (existing.active) {
+      throw new AppError(409, 'ACTIVE_PRESET_LOCKED', 'Activate another preset before deleting this active preset.');
+    }
+
+    const deleted = await this.presets.delete(presetId);
+    if (!deleted) throw notFound('PRESET_NOT_FOUND', 'Assignment preset was not found.');
+    return deleted;
   }
 
   private async assertMatchesExist(matches: AssignmentPresetMatch[]) {
@@ -415,6 +451,7 @@ class TripService {
     private readonly buses: BusRepository,
     private readonly drivers: DriverRepository,
     private readonly assignments: AssignmentService,
+    private readonly notifications?: NotificationService,
   ) {}
 
   list() {
@@ -457,7 +494,7 @@ class TripService {
       throw new AppError(409, 'BUS_ALREADY_ACTIVE', 'Bus already has an active trip.');
     }
 
-    return this.trips.create({
+    const trip = await this.trips.create({
       tripId: `trip_${randomUUID()}`,
       busId,
       driverId: driver.driverId,
@@ -467,6 +504,8 @@ class TripService {
       endedAt: null,
       createdByDeviceId: deviceId,
     });
+    await this.notifications?.notifyTripStarted(trip);
+    return trip;
   }
 
   async stopForDriver(userId: string, tripId: string) {
@@ -492,6 +531,7 @@ class LocationService {
     private readonly currentLocations: CurrentLocationRepository,
     private readonly locationHistory: LocationHistoryRepository,
     private readonly events: LocationEventBus,
+    private readonly notifications?: NotificationService,
   ) {}
 
   async getCurrentForBus(busId: string) {
@@ -525,6 +565,7 @@ class LocationService {
       if (nextStatus !== location.status) {
         const updated = await this.currentLocations.upsert({ ...location, status: nextStatus });
         this.events.publish(updated);
+        if (nextStatus !== 'LIVE') await this.notifications?.notifyLocationUnavailable(updated);
         changed.push(updated);
       }
     }
@@ -559,6 +600,7 @@ class LocationService {
 
     await this.recordHistorySampleIfDue(location);
     this.events.publish(location);
+    await this.notifications?.evaluateLocation(location);
     return location;
   }
 
@@ -571,6 +613,7 @@ class LocationService {
 
     const updated = await this.currentLocations.upsert({ ...location, status: nextStatus });
     this.events.publish(updated);
+    if (nextStatus !== 'LIVE') await this.notifications?.notifyLocationUnavailable(updated);
     return updated;
   }
 
@@ -585,6 +628,195 @@ class LocationService {
     await this.locationHistory.insert({
       ...location,
       historyId: randomUUID(),
+    });
+  }
+}
+
+class BusLiveStateService {
+  constructor(
+    private readonly buses: BusRepository,
+    private readonly schedules: ScheduleRepository,
+    private readonly trips: TripRepository,
+    private readonly currentLocations: CurrentLocationRepository,
+  ) {}
+
+  async getForBus(busId: string): Promise<BusLiveState> {
+    assertCanonicalBusId(busId);
+    const bus = await this.buses.findById(busId);
+    if (!bus) throw notFound('BUS_NOT_FOUND', 'Bus was not found.');
+
+    const [schedules, activeTrip, latestTrip, currentLocation] = await Promise.all([
+      this.schedules.list(),
+      this.trips.findActiveByBusId(busId),
+      this.trips.findLatestByBusId(busId),
+      this.currentLocations.findByBusId(busId),
+    ]);
+    const activeSchedules = schedules.filter((schedule) => (
+      schedule.busId === busId &&
+      schedule.active &&
+      schedule.startTime &&
+      schedule.endTime
+    ));
+    const schedule = activeSchedules.find(isScheduleWindowActive) ?? null;
+
+    if (!schedule) {
+      const tripState = scheduleStateOutsideWindow(activeSchedules);
+      return {
+        busId,
+        tripState,
+        locationState: 'HIDDEN',
+        withinShiftWindow: false,
+        shift: null,
+        scheduleStartTime: null,
+        scheduleEndTime: null,
+        activeTripId: null,
+        lastTripId: latestTrip?.tripId ?? null,
+        location: null,
+        lastUpdatedAt: null,
+        message: messageForTripState(tripState),
+      };
+    }
+
+    if (!activeTrip) {
+      const tripState = latestTrip?.status === 'COMPLETED' && latestTrip.busId === busId ? 'TRIP_COMPLETED' : 'WAITING_FOR_DRIVER';
+      return {
+        busId,
+        tripState,
+        locationState: 'NO_LOCATION_YET',
+        withinShiftWindow: true,
+        shift: schedule.shift,
+        scheduleStartTime: schedule.startTime,
+        scheduleEndTime: schedule.endTime,
+        activeTripId: null,
+        lastTripId: latestTrip?.tripId ?? null,
+        location: null,
+        lastUpdatedAt: null,
+        message: messageForTripState(tripState),
+      };
+    }
+
+    const location =
+      currentLocation?.tripId === activeTrip.tripId && isLocationVisible(currentLocation)
+        ? { ...currentLocation, status: computeBusRealtimeStatus(currentLocation.receivedAt) }
+        : null;
+    const locationState = location ? location.status : 'NO_LOCATION_YET';
+
+    return {
+      busId,
+      tripState: 'TRIP_ACTIVE',
+      locationState,
+      withinShiftWindow: true,
+      shift: schedule.shift,
+      scheduleStartTime: schedule.startTime,
+      scheduleEndTime: schedule.endTime,
+      activeTripId: activeTrip.tripId,
+      lastTripId: latestTrip?.tripId ?? activeTrip.tripId,
+      location,
+      lastUpdatedAt: location?.receivedAt ?? null,
+      message: location ? messageForLocationState(locationState) : messageForTripState('WAITING_FOR_DRIVER'),
+    };
+  }
+}
+
+class NotificationService {
+  constructor(
+    private readonly notifications: NotificationRepository,
+    private readonly students: StudentRepository,
+    private readonly trips: TripRepository,
+  ) {}
+
+  listForUser(userId: string) {
+    return this.notifications.listForUser(userId);
+  }
+
+  async markRead(userId: string, notificationId: string) {
+    const notification = await this.notifications.markRead(notificationId, userId, nowIso());
+    if (!notification) throw notFound('NOTIFICATION_NOT_FOUND', 'Notification was not found.');
+    return notification;
+  }
+
+  async notifyTripStarted(trip: { busId: string; tripId: string }) {
+    const students = await this.students.list({ busId: trip.busId });
+    await Promise.all(students.map((student) => this.createStudentNotification({
+      type: 'BUS_STARTED',
+      userId: student.userId,
+      busId: trip.busId,
+      tripId: trip.tripId,
+      title: `Bus ${displayBusId(trip.busId)} has started`,
+      body: 'Your assigned bus has started sharing location.',
+      priority: 'NORMAL',
+      dedupeKey: `BUS_STARTED:${trip.tripId}:${student.userId}`,
+    })));
+  }
+
+  async evaluateLocation(location: CurrentBusLocation) {
+    const trip = await this.trips.findById(location.tripId);
+    if (!trip || trip.status !== 'ACTIVE') return;
+    const students = await this.students.list({ busId: location.busId });
+    await Promise.all(students.map(async (student) => {
+      if (!student.customPin) return;
+      const distanceMeters = haversineMeters(location.latitude, location.longitude, student.customPin.lat, student.customPin.lng);
+      const speed = Number(location.speedMetersPerSecond || 0);
+      const etaMinutes = speed >= 2 ? distanceMeters / speed / 60 : null;
+
+      if (etaMinutes !== null && etaMinutes <= env.notificationArrivingSoonMinutes) {
+        await this.createStudentNotification({
+          type: 'BUS_ARRIVING_SOON',
+          userId: student.userId,
+          busId: location.busId,
+          tripId: location.tripId,
+          title: `Bus arrives in about ${env.notificationArrivingSoonMinutes} minutes`,
+          body: 'Please start moving toward your marked stop.',
+          priority: 'HIGH',
+          dedupeKey: `BUS_ARRIVING_SOON:${location.tripId}:${student.userId}`,
+        });
+      }
+
+      if (distanceMeters <= env.notificationNearStopMeters) {
+        await this.createStudentNotification({
+          type: 'BUS_NEAR_STOP',
+          userId: student.userId,
+          busId: location.busId,
+          tripId: location.tripId,
+          title: `Bus ${displayBusId(location.busId)} is near your stop`,
+          body: 'Your bus is close to your marked location.',
+          priority: 'HIGH',
+          dedupeKey: `BUS_NEAR_STOP:${location.tripId}:${student.userId}`,
+        });
+      }
+    }));
+  }
+
+  async notifyLocationUnavailable(location: CurrentBusLocation) {
+    const trip = await this.trips.findById(location.tripId);
+    if (!trip || trip.status !== 'ACTIVE') return;
+    const students = await this.students.list({ busId: location.busId });
+    await Promise.all(students.map((student) => this.createStudentNotification({
+      type: 'BUS_LOCATION_UNAVAILABLE',
+      userId: student.userId,
+      busId: location.busId,
+      tripId: location.tripId,
+      title: `Bus ${displayBusId(location.busId)} location is delayed`,
+      body: 'The bus trip is active, but location updates are delayed right now.',
+      priority: 'NORMAL',
+      dedupeKey: `BUS_LOCATION_UNAVAILABLE:${location.status}:${location.tripId}:${student.userId}`,
+    })));
+  }
+
+  private createStudentNotification(input: {
+    type: BusBuddyNotification['type'];
+    userId: string;
+    busId: string;
+    tripId: string;
+    title: string;
+    body: string;
+    priority: BusBuddyNotification['priority'];
+    dedupeKey: string;
+  }) {
+    return this.notifications.create({
+      notificationId: `notification_${randomUUID()}`,
+      audience: 'STUDENT',
+      ...input,
     });
   }
 }
@@ -656,6 +888,13 @@ export function createDomainServices(repositories: DomainRepositories, events: L
   const buses = new BusService(repositories.buses);
   const drivers = new DriverService(repositories.drivers, repositories.users, repositories.authCredentials);
   const assignments = new AssignmentService(repositories.assignments, repositories.drivers, repositories.buses, repositories.schedules);
+  const notifications = new NotificationService(repositories.notifications, repositories.students, repositories.trips);
+  const liveStates = new BusLiveStateService(
+    repositories.buses,
+    repositories.schedules,
+    repositories.trips,
+    repositories.currentLocations,
+  );
 
   return {
     buses,
@@ -663,14 +902,17 @@ export function createDomainServices(repositories: DomainRepositories, events: L
     assignments,
     routes: new RouteService(repositories.routes),
     stops: new StopService(repositories.stops),
-    trips: new TripService(repositories.trips, repositories.buses, repositories.drivers, assignments),
+    trips: new TripService(repositories.trips, repositories.buses, repositories.drivers, assignments, notifications),
     locations: new LocationService(
       repositories.buses,
       repositories.trips,
       repositories.currentLocations,
       repositories.locationHistory,
       events,
+      notifications,
     ),
+    liveStates,
+    notifications,
     students: new StudentService(repositories.students),
     passwords: new PasswordService(repositories.users, repositories.authCredentials),
     admin: new AdminService(
@@ -712,6 +954,56 @@ function currentMinutesInScheduleTimeZone(now = new Date()): number {
   const hour = Number(parts.find((part) => part.type === 'hour')?.value ?? 0);
   const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? 0);
   return hour * 60 + minute;
+}
+
+function scheduleStateOutsideWindow(schedules: BusSchedule[]): BusLiveState['tripState'] {
+  if (schedules.length === 0) return 'NO_TRIP_SCHEDULED_NOW';
+  const current = currentMinutesInScheduleTimeZone();
+  const hasUpcomingToday = schedules.some((schedule) => {
+    const start = minutesFromTime(schedule.startTime);
+    const end = minutesFromTime(schedule.endTime);
+    if (start === end) return false;
+    if (start < end) return current < start;
+    return current < start && current >= end;
+  });
+  return hasUpcomingToday ? 'WAITING_FOR_SHIFT' : 'SHIFT_ENDED';
+}
+
+function isLocationVisible(location: CurrentBusLocation): boolean {
+  const receivedAtMs = Date.parse(location.receivedAt);
+  if (Number.isNaN(receivedAtMs)) return false;
+  return Date.now() - receivedAtMs <= env.lastLocationVisibleMinutes * 60 * 1000;
+}
+
+function messageForTripState(state: BusLiveState['tripState']): string {
+  if (state === 'NO_TRIP_SCHEDULED_NOW' || state === 'SHIFT_ENDED') return 'No trip is active for this bus at this hour.';
+  if (state === 'WAITING_FOR_SHIFT') return 'This bus is scheduled for a later shift.';
+  if (state === 'WAITING_FOR_DRIVER') return 'The bus has not started yet.';
+  if (state === 'TRIP_COMPLETED') return 'The latest trip for this shift has been completed.';
+  return 'Bus location is updating now.';
+}
+
+function messageForLocationState(state: BusLiveState['locationState']): string {
+  if (state === 'LIVE') return 'Bus location is updating now.';
+  if (state === 'STALE') return 'The trip is active, but the latest location update is delayed.';
+  if (state === 'OFFLINE') return 'The trip is active, but location updates are unavailable right now.';
+  if (state === 'NO_LOCATION_YET') return 'The trip is active, but no location has been received yet.';
+  return 'No trip is active for this bus at this hour.';
+}
+
+function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const radiusMeters = 6371000;
+  const toRadians = (value: number) => (value * Math.PI) / 180;
+  const dLat = toRadians(lat2 - lat1);
+  const dLon = toRadians(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLon / 2) ** 2;
+  return radiusMeters * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function displayBusId(busId: string): string {
+  return busId.replace(/^bus[_-]/i, '');
 }
 
 function minutesFromTime(value: string | null | undefined): number {
