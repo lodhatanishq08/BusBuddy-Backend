@@ -217,6 +217,16 @@ apiV1Router.post(
   }),
 );
 
+apiV1Router.post(
+  '/admin/users/students',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    const principal = requireSuperAdminPrincipal(req.principal, res);
+    if (!principal) return;
+    res.status(201).json(dataResponse(await services.admin.createStudentUser(principal.subjectId, req.body ?? {})));
+  }),
+);
+
 apiV1Router.patch(
   '/admin/users/:userId/status',
   requireAuth(authVerifier),
