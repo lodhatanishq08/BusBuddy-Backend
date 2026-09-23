@@ -34,7 +34,7 @@ describe('Phase 3 REST domain endpoints', () => {
   const app = createAssignedTestApp();
 
   it('returns canonical bus IDs from GET /api/v1/buses', async () => {
-    const response = await request(app).get('/api/v1/buses').expect(200);
+    const response = await request(app).get('/api/v1/buses').set('Authorization', 'Bearer student-token').expect(200);
     const busIds = response.body.data.map((bus: { busId: string }) => bus.busId);
 
     expect(busIds).toEqual(['bus_9', 'bus_10', 'bus_11', 'bus_12', 'bus_13']);
@@ -145,7 +145,7 @@ describe('Phase 3 REST domain endpoints', () => {
   });
 
   it('returns one bus by canonical ID', async () => {
-    const response = await request(app).get('/api/v1/buses/bus_9').expect(200);
+    const response = await request(app).get('/api/v1/buses/bus_9').set('Authorization', 'Bearer student-token').expect(200);
 
     expect(response.body.data).toMatchObject({
       busId: 'bus_9',
@@ -156,7 +156,7 @@ describe('Phase 3 REST domain endpoints', () => {
   });
 
   it('returns a structured 404 for an unknown bus', async () => {
-    const response = await request(app).get('/api/v1/buses/bus_999').expect(404);
+    const response = await request(app).get('/api/v1/buses/bus_999').set('Authorization', 'Bearer student-token').expect(404);
 
     expect(response.body).toEqual({
       error: {
@@ -220,7 +220,7 @@ describe('Phase 3 REST domain endpoints', () => {
     });
     expect(postResponse.body.data.receivedAt).toEqual(expect.any(String));
 
-    const getResponse = await request(app).get('/api/v1/buses/bus_9/location').expect(200);
+    const getResponse = await request(app).get('/api/v1/buses/bus_9/location').set('Authorization', 'Bearer student-token').expect(200);
     expect(getResponse.body.data).toMatchObject({
       busId: 'bus_9',
       ...location,
@@ -458,6 +458,7 @@ const testAuthVerifier: AuthVerifier = {
 
 function createAssignedTestApp() {
   const repositories = createInMemoryRepositories({
+    schedules: [{ busId: 'bus_9', shift: 'MORNING', startTime: '00:00', endTime: '23:59', active: true, updatedAt: new Date().toISOString() }],
     assignments: [
       {
         driverId: 'driver_1',

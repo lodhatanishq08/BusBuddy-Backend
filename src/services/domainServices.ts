@@ -162,7 +162,7 @@ class AssignmentService {
       throw new AppError(403, 'BUS_NOT_ASSIGNED', 'Driver is not assigned to this bus.');
     }
 
-    if (assignment.scheduleStartTime && assignment.scheduleEndTime && assignment.trackingWindowActive !== true) {
+    if (assignment.trackingWindowActive !== true) {
       throw new AppError(403, 'BUS_NOT_ASSIGNED', 'Driver tracking is outside the active shift window.');
     }
 
@@ -196,7 +196,7 @@ class AssignmentService {
     const serverTime = nowIso();
     const scheduleStartTime = schedule?.startTime ?? null;
     const scheduleEndTime = schedule?.endTime ?? null;
-    const scheduleActive = schedule ? schedule.active && scheduleStartTime !== null && scheduleEndTime !== null : true;
+    const scheduleActive = Boolean(schedule?.active && scheduleStartTime !== null && scheduleEndTime !== null);
     const trackingWindowActive = schedule !== null && scheduleActive && isScheduleWindowActive(schedule);
 
     return {
@@ -527,9 +527,13 @@ class TripService {
     if (!driver.active) throw new AppError(403, 'DRIVER_DISABLED', 'Driver account is disabled.');
     if (!bus) throw notFound('BUS_NOT_FOUND', 'Bus was not found.');
 
-    await this.assignments.validateDriverBusAssignment(driver.driverId, busId);
+    const { assignment } = await this.assignments.validateDriverBusAssignment(driver.driverId, busId);
 
-    const existing = await this.trips.findActiveByBusId(busId);
+    let existing = await this.trips.findActiveByBusId(busId);
+    if (existing && assignment.scheduleStartTime && Date.parse(existing.startedAt) < currentWindowStart({ startTime: assignment.scheduleStartTime })) {
+      await this.trips.complete(existing.tripId, nowIso());
+      existing = null;
+    }
     if (existing) {
       if (existing.driverId === driver.driverId) return existing;
       throw new AppError(409, 'BUS_ALREADY_ACTIVE', 'Bus already has an active trip.');
@@ -566,6 +570,14 @@ class TripService {
 }
 
 class LocationService {
+  private readonly pendingWrites = new Map<string, Promise<unknown>>();
+
+  private serialize<T>(busId: string, work: () => Promise<T>): Promise<T> {
+    const previous = this.pendingWrites.get(busId) ?? Promise.resolve();
+    const next = previous.catch(() => {}).then(work);
+    this.pendingWrites.set(busId, next);
+    return next.finally(() => { if (this.pendingWrites.get(busId) === next) this.pendingWrites.delete(busId); });
+  }
   constructor(
     private readonly buses: BusRepository,
     private readonly trips: TripRepository,
@@ -594,7 +606,7 @@ class LocationService {
 
   async updateFromDriverRealtime(rawPayload: unknown) {
     const input = parseRealtimeLocationUpdateInput(rawPayload);
-    return this.updateCurrentLocation(input.busId, input, { requireKnownTrip: false });
+    return this.updateCurrentLocation(input.busId, input, { requireKnownTrip: true });
   }
 
   async refreshStatuses(nowMs = Date.now()) {
@@ -602,13 +614,8 @@ class LocationService {
     const locations = await this.currentLocations.list();
 
     for (const location of locations) {
-      const nextStatus = computeBusRealtimeStatus(location.receivedAt, nowMs);
-      if (nextStatus !== location.status) {
-        const updated = await this.currentLocations.upsert({ ...location, status: nextStatus });
-        this.events.publish(updated);
-        if (nextStatus !== 'LIVE') await this.notifications?.notifyLocationUnavailable(updated);
-        changed.push(updated);
-      }
+      const updated = await this.updateStatusIfNeeded(location, nowMs);
+      if (updated.status !== location.status) changed.push(updated);
     }
 
     return changed;
@@ -619,12 +626,26 @@ class LocationService {
     input: DevelopmentLocationInput | RealtimeLocationUpdateInput,
     options: { requireKnownTrip: boolean },
   ) {
+    return this.serialize(busId, () => this.persistCurrentLocation(busId, input, options));
+  }
+
+  private async persistCurrentLocation(
+    busId: string,
+    input: DevelopmentLocationInput | RealtimeLocationUpdateInput,
+    options: { requireKnownTrip: boolean },
+  ) {
     const bus = await this.buses.findById(busId);
     if (!bus) throw notFound('BUS_NOT_FOUND', 'Bus was not found.');
 
     const trip = await this.trips.findById(input.tripId);
     if (options.requireKnownTrip && !trip) throw notFound('TRIP_NOT_FOUND', 'Trip was not found.');
-    if (trip && trip.busId !== busId) throw new AppError(409, 'TRIP_NOT_ACTIVE', 'Trip is not active for this bus.');
+    if (trip && (trip.busId !== busId || trip.status !== 'ACTIVE' || ('driverId' in input && trip.driverId !== input.driverId))) {
+      throw new AppError(409, 'TRIP_NOT_ACTIVE', 'Trip is not active for this driver and bus.');
+    }
+    const previous = await this.currentLocations.findByBusId(busId);
+    if (previous?.tripId === input.tripId && Date.parse(input.recordedAt) <= Date.parse(previous.recordedAt)) {
+      return previous;
+    }
 
     const location = await this.currentLocations.upsert({
       busId,
@@ -645,8 +666,11 @@ class LocationService {
     return location;
   }
 
-  private async updateStatusIfNeeded(location: CurrentBusLocation) {
-    const nextStatus = computeBusRealtimeStatus(location.receivedAt);
+  private async updateStatusIfNeeded(snapshot: CurrentBusLocation, nowMs = Date.now()) {
+    return this.serialize(snapshot.busId, async () => {
+    // Re-read under the same lock as GPS writes so a sweep cannot restore old coordinates.
+    const location = await this.currentLocations.findByBusId(snapshot.busId) ?? snapshot;
+    const nextStatus = computeBusRealtimeStatus(location.receivedAt, nowMs);
 
     if (nextStatus === location.status) {
       return location;
@@ -656,6 +680,7 @@ class LocationService {
     this.events.publish(updated);
     if (nextStatus !== 'LIVE') await this.notifications?.notifyLocationUnavailable(updated);
     return updated;
+    });
   }
 
   private async recordHistorySampleIfDue(location: CurrentBusLocation) {
@@ -718,8 +743,8 @@ class BusLiveStateService {
       };
     }
 
-    if (!activeTrip) {
-      const tripState = latestTrip?.status === 'COMPLETED' && latestTrip.busId === busId ? 'TRIP_COMPLETED' : 'WAITING_FOR_DRIVER';
+    if (!activeTrip || Date.parse(activeTrip.startedAt) < currentWindowStart(schedule)) {
+      const tripState = latestTrip?.status === 'COMPLETED' && Date.parse(latestTrip.endedAt ?? '') >= currentWindowStart(schedule) ? 'TRIP_COMPLETED' : 'WAITING_FOR_DRIVER';
       return {
         busId,
         tripState,
@@ -754,7 +779,7 @@ class BusLiveStateService {
       lastTripId: latestTrip?.tripId ?? activeTrip.tripId,
       location,
       lastUpdatedAt: location?.receivedAt ?? null,
-      message: location ? messageForLocationState(locationState) : messageForTripState('WAITING_FOR_DRIVER'),
+      message: messageForLocationState(locationState),
     };
   }
 }
@@ -996,6 +1021,12 @@ function currentMinutesInScheduleTimeZone(now = new Date()): number {
   const hour = Number(parts.find((part) => part.type === 'hour')?.value ?? 0);
   const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? 0);
   return hour * 60 + minute;
+}
+
+function currentWindowStart(schedule: Pick<BusSchedule, 'startTime'>): number {
+  const now = new Date();
+  const elapsedMinutes = (currentMinutesInScheduleTimeZone(now) - minutesFromTime(schedule.startTime) + 1440) % 1440;
+  return now.getTime() - elapsedMinutes * 60000 - now.getSeconds() * 1000 - now.getMilliseconds();
 }
 
 function scheduleStateOutsideWindow(schedules: BusSchedule[]): BusLiveState['tripState'] {

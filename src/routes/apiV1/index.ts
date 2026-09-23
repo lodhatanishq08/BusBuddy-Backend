@@ -458,6 +458,9 @@ apiV1Router.post(
   }),
 );
 
+// Operational data is only available after sign-in on every client.
+apiV1Router.use(['/buses', '/drivers', '/assignments', '/routes', '/stops', '/trips'], requireAuth(authVerifier));
+
 apiV1Router.get(
   '/buses',
   asyncHandler(async (_req, res) => {

@@ -227,7 +227,7 @@ describe('WebSocket foundation transport', () => {
   });
 
   it('accepts Driver location_update, updates repository, and broadcasts to Student clients', async () => {
-    const { httpUrl, wsUrl } = await startTestServer();
+    const { httpUrl, wsUrl } = await startTestServer('trip_android_test_1');
     const student = new WebSocket(`${wsUrl}/ws`);
     const driver = new WebSocket(`${wsUrl}/ws`);
     const studentMessages: RealtimeEnvelope[] = [];
@@ -294,7 +294,7 @@ describe('WebSocket foundation transport', () => {
     });
     expect(busLocation?.payload).not.toHaveProperty('driverId');
 
-    const locationResponse = await request(httpUrl).get('/api/v1/buses/bus_9/location').expect(200);
+    const locationResponse = await request(httpUrl).get('/api/v1/buses/bus_9/location').set('Authorization', 'Bearer student-token').expect(200);
     expect(locationResponse.body.data).toMatchObject({
       busId: 'bus_9',
       tripId: 'trip_android_test_1',
@@ -308,7 +308,7 @@ describe('WebSocket foundation transport', () => {
   });
 
   it('accepts authenticated Driver REST location upload and broadcasts to Student clients', async () => {
-    const { httpUrl, wsUrl } = await startTestServer();
+    const { httpUrl, wsUrl } = await startTestServer('trip_android_rest_1');
     const student = new WebSocket(`${wsUrl}/ws`);
     const studentMessages: RealtimeEnvelope[] = [];
 
@@ -346,7 +346,7 @@ describe('WebSocket foundation transport', () => {
       },
     });
 
-    const locationResponse = await request(httpUrl).get('/api/v1/buses/bus_9/location').expect(200);
+    const locationResponse = await request(httpUrl).get('/api/v1/buses/bus_9/location').set('Authorization', 'Bearer student-token').expect(200);
     expect(locationResponse.body.data).toMatchObject({
       busId: 'bus_9',
       tripId: 'trip_android_rest_1',
@@ -555,8 +555,9 @@ describe('WebSocket foundation transport', () => {
     expect(computeBusRealtimeStatus('2026-08-17T12:00:00.000Z', nowMs)).toBe('OFFLINE');
   });
 
-  async function startTestServer(): Promise<{ httpUrl: string; wsUrl: string }> {
+  async function startTestServer(tripId?: string): Promise<{ httpUrl: string; wsUrl: string }> {
     const repositories = createInMemoryRepositories({
+      schedules: ['bus_9', 'bus_10'].map((busId) => ({ busId, shift: 'MORNING', startTime: '00:00', endTime: '23:59', active: true, updatedAt: new Date().toISOString() })),
       assignments: [
         {
           driverId: 'driver_1',
@@ -575,6 +576,10 @@ describe('WebSocket foundation transport', () => {
       ],
     });
     const services = createDomainServices(repositories);
+    // Realtime writes require a real, active trip, just like the Android app creates.
+    if (tripId) {
+      await repositories.trips.create({ tripId, busId: 'bus_9', driverId: 'driver_1', routeId: 'ROUTE-CURRENT', status: 'ACTIVE', startedAt: new Date().toISOString(), endedAt: null, createdByDeviceId: null });
+    }
     httpServer = createServer(createApp({ authVerifier: testAuthVerifier, repositories, services }));
     runtime = attachWebSocketServer(httpServer, { authVerifier: testAuthVerifier, services });
 

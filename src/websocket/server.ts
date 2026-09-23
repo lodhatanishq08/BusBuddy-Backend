@@ -18,6 +18,8 @@ interface ConnectionContext {
   driverId: string | null;
   busId: string | null;
   principal: AuthenticatedPrincipal | null;
+  authToken: string | null;
+  lastState?: string;
 }
 
 export interface WebSocketOptions {
@@ -41,16 +43,45 @@ export function attachWebSocketServer(httpServer: Server, options: WebSocketOpti
   const services = options.services ?? domainServices;
   const clients = new Set<WebSocket>();
   const connections = new Map<WebSocket, ConnectionContext>();
-  const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
+  const wss = new WebSocketServer({ server: httpServer, path: '/ws', maxPayload: 16 * 1024 });
+  const stateRequests = new Map<string, Promise<void>>();
+  let closing = false;
+  let sweeping = false;
+  const publishState = (busId: string): Promise<void> => {
+    if (closing) return Promise.resolve();
+    if (stateRequests.has(busId)) return stateRequests.get(busId)!;
+    const viewers = [...connections].filter(([, context]) => context.role === 'STUDENT' && context.busId === busId);
+    if (!viewers.length) return Promise.resolve();
+    const pending = services.liveStates.getForBus(busId).then((state) => {
+      const signature = JSON.stringify(state);
+      const frame = JSON.stringify(createEnvelope('bus_live_state', state));
+      for (const [socket, context] of viewers) {
+        if (!closing && socket.readyState === WebSocket.OPEN && context.busId === busId && context.lastState !== signature) {
+          context.lastState = signature;
+          if (socket.bufferedAmount > 256 * 1024) socket.close(1013, 'Client is too slow');
+          else socket.send(frame);
+        }
+      }
+    }).catch((error) => logger.warn('Live state broadcast failed', { busId, message: error instanceof Error ? error.message : 'Unknown error' }))
+      .finally(() => { stateRequests.delete(busId); });
+    stateRequests.set(busId, pending);
+    return pending;
+  };
   const unsubscribeFromLocations = locationEventBus.subscribe((location) => {
     broadcastToStudents(connections, createEnvelope('bus_location', toBusLocationPayload(location)));
+    void publishState(location.busId);
   });
   const statusSweep = setInterval(() => {
-    void services.locations.refreshStatuses().catch((error) => {
+    if (sweeping || closing) return;
+    sweeping = true;
+    void services.locations.refreshStatuses().then(async () => {
+      const busIds = new Set([...connections.values()].filter((context) => context.role === 'STUDENT' && context.busId).map((context) => context.busId!));
+      await Promise.all([...busIds].map(publishState));
+    }).catch((error) => {
       logger.warn('Bus status refresh failed', {
         message: error instanceof Error ? error.message : 'Unknown status refresh error',
       });
-    });
+    }).finally(() => { sweeping = false; });
   }, env.busStatusSweepSeconds * 1000);
   statusSweep.unref();
 
@@ -62,6 +93,7 @@ export function attachWebSocketServer(httpServer: Server, options: WebSocketOpti
       driverId: null,
       busId: null,
       principal: null,
+      authToken: null,
     };
     connections.set(socket, context);
     logger.info('WebSocket client connected', {
@@ -71,10 +103,39 @@ export function attachWebSocketServer(httpServer: Server, options: WebSocketOpti
 
     socket.send(JSON.stringify(createEnvelope('connection_ack', { connectionId: context.connectionId, serverTime: new Date().toISOString() })));
 
+    const authTimeout = setTimeout(() => { if (!context.principal) socket.close(1008, 'Authentication required'); }, 10000);
+    authTimeout.unref();
+    let alive = true;
+    let checkingAuth = false;
+    socket.on('pong', () => { alive = true; });
+    const heartbeat = setInterval(() => {
+      if (!alive) { socket.terminate(); return; }
+      alive = false;
+      socket.ping();
+      if (context.authToken && !checkingAuth) {
+        checkingAuth = true;
+        void authVerifier.verifyIdToken(context.authToken).catch(() => {
+          if (socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify(createError('AUTH_INVALID', 'Please sign in again.', false)));
+            socket.close(1008, 'Authentication expired');
+          }
+        }).finally(() => { checkingAuth = false; });
+      }
+    }, 30000);
+    heartbeat.unref();
+    let queue = Promise.resolve();
+    let pendingMessages = 0;
+
     socket.on('message', (data) => {
       const raw = data.toString();
 
-      void handleMessage(socket, connections, raw, authVerifier, services).catch((error) => {
+      if (++pendingMessages > 32) { socket.close(1008, 'Too many pending messages'); return; }
+      // Authenticate hello before processing GPS frames arriving immediately after it.
+      queue = queue.then(async () => {
+        if (socket.readyState !== WebSocket.OPEN) return;
+        await handleMessage(socket, connections, raw, authVerifier, services);
+        if (context.role === 'STUDENT' && context.busId && context.lastState === undefined) await publishState(context.busId);
+      }).catch((error) => {
         const { code, message } = toRealtimeError(error);
         logger.warn('WebSocket message rejected', {
           connectionId: context.connectionId,
@@ -82,11 +143,13 @@ export function attachWebSocketServer(httpServer: Server, options: WebSocketOpti
           code,
           message,
         });
-        socket.send(JSON.stringify(createError(code, message)));
-      });
+        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(createError(code, message)));
+      }).finally(() => { pendingMessages -= 1; });
     });
 
     socket.on('close', () => {
+      clearTimeout(authTimeout);
+      clearInterval(heartbeat);
       const closedContext = connections.get(socket);
       clients.delete(socket);
       connections.delete(socket);
@@ -119,6 +182,7 @@ export function attachWebSocketServer(httpServer: Server, options: WebSocketOpti
     close: () =>
       new Promise<void>((resolve, reject) => {
         unsubscribeFromLocations();
+        closing = true;
         clearInterval(statusSweep);
 
         for (const client of clients) {
@@ -164,6 +228,7 @@ async function handleMessage(
     }
 
     if (envelope.type === 'location_update') {
+      if (context.authToken) await authVerifier.verifyIdToken(context.authToken);
       await handleLocationUpdate(socket, context, envelope, services);
       return;
     }
@@ -200,10 +265,20 @@ async function handleClientHello(
   const principal = await authVerifier.verifyIdToken(authToken);
 
   if (role === 'STUDENT') {
+    if (!principal.role || !['STUDENT', 'SUPER_ADMIN', 'SUB_ADMIN', 'ADMIN'].includes(principal.role)) {
+      throw new AppError(403, 'FORBIDDEN', 'A student or admin account is required to view buses.');
+    }
+    const selectedBusId = envelope.payload.busId;
+    if (selectedBusId !== undefined) {
+      if (typeof selectedBusId !== 'string') throw new AppError(400, 'INVALID_BUS_ID', 'Select a valid bus.');
+      await services.buses.get(selectedBusId);
+    }
     context.role = 'STUDENT';
     context.driverId = null;
-    context.busId = null;
+    context.busId = typeof selectedBusId === 'string' ? selectedBusId : null;
     context.principal = principal;
+    context.authToken = authToken;
+    context.lastState = undefined;
     logger.info('Student WS registered', {
       connectionId: context.connectionId,
       subjectId: principal.subjectId,
@@ -256,6 +331,7 @@ async function handleClientHello(
   context.driverId = driverId;
   context.busId = busId;
   context.principal = principal;
+  context.authToken = authToken;
 
   logger.info('Driver WS registered', {
     connectionId: context.connectionId,
@@ -304,7 +380,7 @@ async function handleLocationUpdate(
 function toRealtimeError(error: unknown): { code: Parameters<typeof createError>[0]; message: string } {
   if (error instanceof AppError) {
     if (error.code === 'BUS_NOT_ASSIGNED') return { code: 'BUS_NOT_ASSIGNED', message: error.message };
-    if (error.code === 'TRIP_NOT_ACTIVE') return { code: 'TRIP_NOT_ACTIVE', message: error.message };
+    if (error.code === 'TRIP_NOT_ACTIVE' || error.code === 'TRIP_NOT_FOUND') return { code: 'TRIP_NOT_ACTIVE', message: error.message };
     if (error.code === 'AUTH_REQUIRED' || error.code === 'AUTH_INVALID' || error.code === 'AUTH_EXPIRED' || error.code === 'FORBIDDEN') {
       return { code: error.code, message: error.message };
     }
@@ -327,7 +403,7 @@ function broadcastToStudents<TPayload>(
   const message = JSON.stringify(envelope);
 
   for (const [client, context] of connections.entries()) {
-    if (context.role === 'STUDENT' && client.readyState === WebSocket.OPEN) {
+    if (context.role === 'STUDENT' && context.busId === null && client.readyState === WebSocket.OPEN) {
       client.send(message);
     }
   }
