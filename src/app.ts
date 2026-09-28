@@ -11,12 +11,14 @@ import { createApiV1Router } from './routes/apiV1';
 import { healthRouter } from './routes/health';
 import { createDomainServices, type DomainServices } from './services/domainServices';
 import { logger } from './utils/logger';
+import { WebPushService } from './services/webPushService';
 
 export interface AppOptions {
   authVerifier?: AuthVerifier;
   nativeAuthService?: NativeAuthService;
   repositories?: DomainRepositories;
   services?: DomainServices;
+  webPushService?: WebPushService;
 }
 
 export function createApp(options: AppOptions = {}) {
@@ -65,6 +67,7 @@ export function createApp(options: AppOptions = {}) {
   });
 
   app.use(healthRouter);
+  app.use('/api/v1/push', (options.webPushService ?? new WebPushService()).router(authVerifier));
   app.use('/api/v1', createApiV1Router({ authVerifier, nativeAuthService, services }));
   app.use(notFoundHandler);
   app.use(errorHandler);

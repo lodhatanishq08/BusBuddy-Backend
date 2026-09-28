@@ -3,7 +3,7 @@ import { requireAuth } from '../../auth/httpAuth';
 import { createNativeAuthService, type AuthResult, type NativeAuthService } from '../../auth/native/nativeAuthService';
 import type { AuthVerifier } from '../../auth/principal';
 import type { AuthenticatedPrincipal } from '../../auth/principal';
-import { isProduction } from '../../config/env';
+import { env, isProduction } from '../../config/env';
 import { createInMemoryRepositories } from '../../repositories/inMemoryRepositories';
 import { createDomainServices, type DomainServices } from '../../services/domainServices';
 import { asyncHandler, dataResponse, pathParam } from './helpers';
@@ -44,8 +44,8 @@ function parseCookie(header: string | undefined, name: string): string | undefin
 
 function setRefreshCookie(res: { setHeader(name: string, value: string): void }, refreshToken: string, expiresAt: string) {
   const maxAge = Math.max(0, Math.floor((Date.parse(expiresAt) - Date.now()) / 1000));
-  const secure = isProduction ? '; Secure' : '';
-  const sameSite = isProduction ? 'None' : 'Lax';
+  const secure = env.authCookieSecure ? '; Secure' : '';
+  const sameSite = env.authCookieSecure ? 'None' : 'Lax';
   res.setHeader(
     'Set-Cookie',
     `${refreshCookieName}=${encodeURIComponent(refreshToken)}; HttpOnly; Path=/api/v1/auth; SameSite=${sameSite}; Max-Age=${maxAge}${secure}`,
@@ -53,8 +53,8 @@ function setRefreshCookie(res: { setHeader(name: string, value: string): void },
 }
 
 function clearRefreshCookie(res: { setHeader(name: string, value: string): void }) {
-  const secure = isProduction ? '; Secure' : '';
-  const sameSite = isProduction ? 'None' : 'Lax';
+  const secure = env.authCookieSecure ? '; Secure' : '';
+  const sameSite = env.authCookieSecure ? 'None' : 'Lax';
   res.setHeader('Set-Cookie', `${refreshCookieName}=; HttpOnly; Path=/api/v1/auth; SameSite=${sameSite}; Max-Age=0${secure}`);
 }
 
@@ -179,6 +179,15 @@ apiV1Router.post(
       return;
     }
     res.json(dataResponse(await services.passwords.changePassword(req.principal.subjectId, req.body ?? {})));
+  }),
+);
+
+apiV1Router.get(
+  '/auth/session',
+  requireAuth(authVerifier),
+  asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(dataResponse(await nativeAuthService.getSessionProfile(req.principal!.subjectId)));
   }),
 );
 

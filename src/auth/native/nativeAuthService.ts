@@ -159,7 +159,6 @@ export class NativeAuthService {
       throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
     }
 
-    await this.repositories.sessions.revoke(session.sessionId, new Date().toISOString());
     const student = user.role === 'STUDENT' ? await this.repositories.students.findByUserId(user.userId) : undefined;
     const driver = user.role === 'DRIVER' ? await this.repositories.drivers.findByUserId(user.userId) : undefined;
 
@@ -167,11 +166,22 @@ export class NativeAuthService {
       user,
       student: student ?? undefined,
       driver: driver ?? undefined,
-      tokens: await this.createSessionTokens(user),
+      // A fixed-expiry session is shared by browser tabs and the Android service.
+      // Refresh must not revoke access tokens already in use by another client.
+      tokens: {
+        accessToken: createAccessToken({ userId: user.userId, role: user.role, email: user.email, sessionId: session.sessionId }),
+        refreshToken,
+        accessTokenExpiresInSeconds: env.accessTokenSeconds,
+        refreshTokenExpiresAt: session.expiresAt,
+      },
     };
   }
 
   async logout(refreshToken?: string, sessionId?: string): Promise<void> {
+    if (sessionId) {
+      await this.repositories.sessions.revoke(sessionId, new Date().toISOString());
+      return;
+    }
     if (refreshToken) {
       const session = await this.repositories.sessions.findByRefreshTokenHash(hashRefreshToken(refreshToken));
       if (session && !session.revokedAt) {
@@ -180,9 +190,6 @@ export class NativeAuthService {
       return;
     }
 
-    if (sessionId) {
-      await this.repositories.sessions.revoke(sessionId, new Date().toISOString());
-    }
   }
 
   async getPrincipal(token: string): Promise<AuthenticatedPrincipal> {
@@ -209,6 +216,12 @@ export class NativeAuthService {
     const user = await this.repositories.users.findById(userId);
     if (!user) throw notFound('USER_NOT_FOUND', 'User was not found.');
     return user;
+  }
+
+  async getSessionProfile(userId: string) {
+    const user = await this.getUser(userId);
+    const student = user.role === 'STUDENT' ? await this.repositories.students.findByUserId(userId) : undefined;
+    return { user, student: student ?? undefined };
   }
 
   createVerifier(): AuthVerifier {

@@ -6,6 +6,7 @@ import { createRepositories } from './repositories/repositoryFactory';
 import { createDomainServices } from './services/domainServices';
 import { logger } from './utils/logger';
 import { attachWebSocketServer } from './websocket/server';
+import { WebPushService } from './services/webPushService';
 
 const repositories = createRepositories();
 const services = createDomainServices(repositories);
@@ -18,12 +19,14 @@ const nativeAuthService = createNativeAuthService({
   studentWhitelist: repositories.studentWhitelist,
 });
 const authVerifier = nativeAuthService.createVerifier();
-const app = createApp({ repositories, services, nativeAuthService, authVerifier });
+const webPushService = new WebPushService(undefined, (busId) => services.liveStates.getForBus(busId));
+const app = createApp({ repositories, services, nativeAuthService, authVerifier, webPushService });
 const httpServer = createServer(app);
 const websocketRuntime = attachWebSocketServer(httpServer, { authVerifier, services });
 let shuttingDown = false;
 
 httpServer.listen(env.port, env.host, () => {
+  webPushService.start();
   logger.info('Backend started', {
     service: 'busbuddy-backend',
     environment: env.nodeEnv,
@@ -50,6 +53,7 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
   logger.info('Graceful shutdown started', { signal });
 
   try {
+    await webPushService.stop();
     await websocketRuntime.close();
     await new Promise<void>((resolve, reject) => {
       httpServer.close((error) => {

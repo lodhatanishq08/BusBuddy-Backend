@@ -49,7 +49,7 @@ describe('Phase 7B BusBuddy native authentication', () => {
     });
   });
 
-  it('logs in, rotates refresh sessions, updates preferences, and logs out', async () => {
+  it('logs in, refreshes a fixed-lifetime session, updates preferences, and logs out', async () => {
     const { app, repositories } = createTestApp();
     await repositories.studentWhitelist.upsertMany(['student.login@example.edu'], 'user_admin_test');
 
@@ -86,6 +86,11 @@ describe('Phase 7B BusBuddy native authentication', () => {
     const refreshResponse = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookie).send({}).expect(200);
     expect(refreshResponse.body.data.accessToken).toEqual(expect.any(String));
     expect(refreshResponse.body.data.accessToken).not.toBe(accessToken);
+    const parallel = await Promise.all([0, 1].map(() => request(app).post('/api/v1/auth/refresh').set('Cookie', cookie).send({}).expect(200)));
+    expect(parallel[0].body.data.refreshTokenExpiresAt).toBe(loginResponse.body.data.refreshTokenExpiresAt);
+    const restored = await request(app).get('/api/v1/auth/session').set('Authorization', `Bearer ${accessToken}`).expect(200);
+    expect(restored.body.data.student.stopAlias).toBe('Gate');
+    expect(restored.body.data.refreshToken).toBeUndefined();
 
     await request(app)
       .post('/api/v1/auth/logout')
@@ -93,6 +98,8 @@ describe('Phase 7B BusBuddy native authentication', () => {
       .set('Cookie', refreshResponse.headers['set-cookie'])
       .send({})
       .expect(204);
+    await request(app).get('/api/v1/auth/session').set('Authorization', `Bearer ${accessToken}`).expect(401);
+    await request(app).post('/api/v1/auth/refresh').set('Cookie', cookie).send({}).expect(401);
   });
 
   it('returns refresh token in the body only for Driver Android clients', async () => {

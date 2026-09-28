@@ -13,7 +13,8 @@
     "db:migrate": "tsx src/scripts/dbMigrate.ts",
     "db:status": "tsx src/scripts/dbStatus.ts",
     "db:seed": "tsx src/scripts/dbSeed.ts",
-    "admin:create": "tsx src/scripts/adminCreate.ts"
+    "admin:create": "tsx src/scripts/adminCreate.ts",
+    "push:keys": "tsx src/scripts/pushKeys.ts"
   },
   "keywords": [
     "busbuddy",
@@ -26,14 +27,17 @@
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "pg": "^8.23.0",
+    "web-push": "^3.6.7",
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.5.8",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.2",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^6.0.2",
+    "@types/web-push": "^3.6.4",
     "@types/ws": "^8.5.13",
     "supertest": "^7.0.0",
     "tsx": "^4.19.2",

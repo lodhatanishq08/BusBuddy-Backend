@@ -57,6 +57,10 @@ export const env = {
     (process.env.NODE_ENV === 'production' ? '' : 'development-only-busbuddy-jwt-secret-change-before-production'),
   accessTokenSeconds: parsePositiveInteger(process.env.ACCESS_TOKEN_SECONDS, defaultAccessTokenSeconds),
   refreshTokenDays: parsePositiveInteger(process.env.REFRESH_TOKEN_DAYS, defaultRefreshTokenDays),
+  authCookieSecure: parseBoolean(process.env.AUTH_COOKIE_SECURE, process.env.NODE_ENV === 'production'),
+  webPushPublicKey: process.env.WEB_PUSH_PUBLIC_KEY ?? '',
+  webPushPrivateKey: process.env.WEB_PUSH_PRIVATE_KEY ?? '',
+  webPushSubject: process.env.WEB_PUSH_SUBJECT ?? '',
   authProvider: process.env.AUTH_PROVIDER ?? 'busbuddy',
   allowDevAuthBypass: parseBoolean(process.env.ALLOW_DEV_AUTH_BYPASS, false),
 };

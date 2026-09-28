@@ -11,6 +11,7 @@ interface AccessTokenPayload {
   iat: number;
   exp: number;
   iss: 'busbuddy';
+  jti: string;
 }
 
 function requireJwtSecret(): string {
@@ -39,6 +40,7 @@ export function createAccessToken(input: { userId: string; role: UserRole; email
     iat: nowSeconds,
     exp: nowSeconds + env.accessTokenSeconds,
     iss: 'busbuddy',
+    jti: randomBytes(16).toString('base64url'),
   };
   const unsigned = `${base64UrlJson({ alg: 'HS256', typ: 'JWT' })}.${base64UrlJson(payload)}`;
   return `${unsigned}.${sign(unsigned)}`;
