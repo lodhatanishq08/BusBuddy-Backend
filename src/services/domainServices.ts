@@ -184,7 +184,10 @@ class AssignmentService {
 
     const upcoming = usable.filter((assignment) => assignment.scheduleStartTime && !assignment.autoStartDue);
     if (upcoming.length > 0) {
-      return upcoming.sort((left, right) => minutesFromTime(left.scheduleStartTime) - minutesFromTime(right.scheduleStartTime))[0] ?? null;
+      const now = currentMinutesInScheduleTimeZone();
+      const minutesUntilStart = (assignment: DriverAssignment) =>
+        (minutesFromTime(assignment.scheduleStartTime) - now + 1440) % 1440;
+      return upcoming.sort((left, right) => minutesUntilStart(left) - minutesUntilStart(right))[0] ?? null;
     }
 
     return usable[0] ?? null;

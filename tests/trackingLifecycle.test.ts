@@ -38,6 +38,22 @@ it('requires authentication before exposing fleet, routes, trips, or location', 
   await request(app).get('/health').expect(200);
 });
 
+it('selects the next chronological shift after morning ends', async () => {
+  vi.setSystemTime(new Date('2026-09-23T04:30:00.000Z')); // 10:00 in Asia/Kolkata
+  const repositories = createInMemoryRepositories({
+    assignments: [
+      { driverId: 'driver_1', busId: 'bus_9', shift: 'MORNING', assignedAt: now, active: true },
+      { driverId: 'driver_1', busId: 'bus_10', shift: 'EVENING', assignedAt: now, active: true },
+    ],
+    schedules: [
+      { busId: 'bus_9', shift: 'MORNING', startTime: '07:30', endTime: '09:30', active: true, updatedAt: now },
+      { busId: 'bus_10', shift: 'EVENING', startTime: '16:00', endTime: '18:00', active: true, updatedAt: now },
+    ],
+  });
+  const assignment = await createDomainServices(repositories).assignments.getActiveForDriver('driver_1');
+  expect(assignment).toMatchObject({ busId: 'bus_10', shift: 'EVENING', autoStartDue: false });
+});
+
 it('rejects unscheduled tracking, unknown trips, completed trips, and the wrong driver', async () => {
   const { services, repositories } = fixture();
   await expect(fixture(false).services.trips.startForDriver('user_driver_1', { busId: 'bus_9' })).rejects.toMatchObject({ code: 'BUS_NOT_ASSIGNED' });
