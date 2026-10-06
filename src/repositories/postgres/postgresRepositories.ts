@@ -1,3 +1,5 @@
+import { transaction, type Database } from './transaction';
+import { PostgresRateLimitRepository } from './rateLimits';
 import type { Pool, PoolClient, QueryResult } from 'pg';
 import type {
   AuthCredential,
@@ -422,7 +424,7 @@ export class PostgresScheduleRepository implements ScheduleRepository {
 }
 
 export class PostgresAssignmentPresetRepository implements AssignmentPresetRepository {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Database) {}
 
   async list(): Promise<AssignmentPreset[]> {
     const result = await this.pool.query(`${presetSelect('')} ORDER BY assignment_presets.shift, assignment_presets.created_at DESC`);
@@ -439,9 +441,7 @@ export class PostgresAssignmentPresetRepository implements AssignmentPresetRepos
     shift: BusShift;
     matches: Array<{ driverId: string; busId: string }>;
   }): Promise<AssignmentPreset> {
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
+    await transaction(this.pool, async (client) => {
       await client.query(
         `
           INSERT INTO assignment_presets(preset_id, name, shift, active)
@@ -458,13 +458,7 @@ export class PostgresAssignmentPresetRepository implements AssignmentPresetRepos
           [input.presetId, match.busId, match.driverId],
         );
       }
-      await client.query('COMMIT');
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
 
     const preset = await this.findById(input.presetId);
     if (!preset) throw new Error('Assignment preset creation did not return a preset.');
@@ -491,9 +485,7 @@ export class PostgresAssignmentPresetRepository implements AssignmentPresetRepos
     const existing = await this.findById(presetId);
     if (!existing) return null;
 
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
+    await transaction(this.pool, async (client) => {
       await client.query(
         `
           UPDATE assignment_presets
@@ -515,13 +507,7 @@ export class PostgresAssignmentPresetRepository implements AssignmentPresetRepos
           [presetId, match.busId, match.driverId],
         );
       }
-      await client.query('COMMIT');
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
 
     return this.findById(presetId);
   }
@@ -670,6 +656,10 @@ export class PostgresCurrentLocationRepository implements CurrentLocationReposit
             received_at = EXCLUDED.received_at,
             status = EXCLUDED.status,
             updated_at = now()
+        WHERE (current_bus_locations.trip_id = EXCLUDED.trip_id AND EXCLUDED.recorded_at >= current_bus_locations.recorded_at)
+           OR (current_bus_locations.trip_id <> EXCLUDED.trip_id AND EXISTS (
+             SELECT 1 FROM trips WHERE trips.trip_id = EXCLUDED.trip_id AND trips.bus_id = EXCLUDED.bus_id AND trips.status = 'ACTIVE'
+           ))
         RETURNING *
       `,
       [
@@ -685,7 +675,10 @@ export class PostgresCurrentLocationRepository implements CurrentLocationReposit
         location.status,
       ],
     );
-    return mapLocation(result.rows[0]);
+    if (result.rows[0]) return mapLocation(result.rows[0]);
+    const current = await this.findByBusId(location.busId);
+    if (!current) throw new Error('Current location write did not return a location.');
+    return current;
   }
 }
 
@@ -828,6 +821,11 @@ export class PostgresAuthCredentialRepository implements AuthCredentialRepositor
 export class PostgresAuthSessionRepository implements AuthSessionRepository {
   constructor(private readonly db: Queryable) {}
 
+  async revokeAllForUser(userId: string, revokedAt: string): Promise<void> {
+    await this.db.query('UPDATE auth_sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL', [userId, revokedAt]);
+  }
+
+
   async create(session: AuthSession): Promise<AuthSession> {
     const result = await this.db.query(
       `
@@ -887,7 +885,7 @@ const studentSelect = `
 `;
 
 export class PostgresStudentRepository implements StudentRepository {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Database) {}
 
   async list(filter: { busId?: string } = {}): Promise<StudentProfile[]> {
     const result = filter.busId
@@ -1003,17 +1001,9 @@ export class PostgresStudentRepository implements StudentRepository {
   }
 
   private async inTransaction(callback: (client: PoolClient) => Promise<void>) {
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
+    await transaction(this.pool, async (client) => {
       await callback(client);
-      await client.query('COMMIT');
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 }
 
@@ -1115,8 +1105,9 @@ export class PostgresNotificationRepository implements NotificationRepository {
   }
 }
 
-export function createPostgresRepositories(pool: Pool): DomainRepositories {
-  return {
+export function createPostgresRepositories(pool: Database): DomainRepositories {
+  const repositories: DomainRepositories = {
+    rateLimits: new PostgresRateLimitRepository(pool),
     buses: new PostgresBusRepository(pool),
     drivers: new PostgresDriverRepository(pool),
     assignments: new PostgresAssignmentRepository(pool),
@@ -1134,4 +1125,8 @@ export function createPostgresRepositories(pool: Pool): DomainRepositories {
     studentWhitelist: new PostgresStudentWhitelistRepository(pool),
     notifications: new PostgresNotificationRepository(pool),
   };
+  if (!('release' in pool)) {
+    repositories.withTransaction = (key, work) => transaction(pool, (client) => work(createPostgresRepositories(client)), key);
+  }
+  return repositories;
 }

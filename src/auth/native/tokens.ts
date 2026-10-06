@@ -1,4 +1,4 @@
-import { createHmac, createHash, randomBytes } from 'crypto';
+import { createHmac, createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { AppError } from '../../domain/errors';
 import type { UserRole } from '../../domain/models';
 import { env } from '../../config/env';
@@ -55,7 +55,20 @@ export function verifyAccessToken(token: string): AccessTokenPayload {
   const [encodedHeader, encodedPayload, signature] = parts;
   const expectedSignature = sign(`${encodedHeader}.${encodedPayload}`);
 
-  if (signature !== expectedSignature) {
+  const sigBuf = Buffer.from(signature);
+  const expBuf = Buffer.from(expectedSignature);
+  if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
+    throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
+  }
+
+  let header: { alg?: string; typ?: string };
+  try {
+    header = JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf8')) as { alg?: string; typ?: string };
+  } catch {
+    throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
+  }
+
+  if (!header || typeof header !== 'object' || header.alg !== 'HS256' || header.typ !== 'JWT') {
     throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
   }
 
@@ -66,7 +79,12 @@ export function verifyAccessToken(token: string): AccessTokenPayload {
     throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
   }
 
-  if (payload.iss !== 'busbuddy' || !payload.sub || !payload.sid || !payload.role || !payload.email) {
+  if (!payload || typeof payload !== 'object' || payload.iss !== 'busbuddy' ||
+      typeof payload.sub !== 'string' || !payload.sub || typeof payload.sid !== 'string' || !payload.sid ||
+      typeof payload.email !== 'string' || !payload.email ||
+      !['STUDENT', 'DRIVER', 'ADMIN', 'SUPER_ADMIN', 'SUB_ADMIN'].includes(payload.role) ||
+      !Number.isFinite(payload.exp) || !Number.isInteger(payload.exp) ||
+      !Number.isFinite(payload.iat) || !Number.isInteger(payload.iat)) {
     throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
   }
 

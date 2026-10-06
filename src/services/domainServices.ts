@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
-import { hashPassword } from '../auth/native/password';
+import { hashPassword, verifyPassword } from '../auth/native/password';
+import { validateStudentReferences } from '../domain/studentReferences';
 import { AppError, badRequest, notFound } from '../domain/errors';
 import type {
   AssignmentPresetMatch,
@@ -16,6 +17,7 @@ import type {
 } from '../domain/models';
 import {
   assertCanonicalBusId,
+  parseCustomPin,
   parseDevelopmentLocationInput,
   parseRealtimeLocationUpdateInput,
   type RealtimeLocationUpdateInput,
@@ -26,6 +28,7 @@ import type {
   AssignmentRepository,
   AssignmentPresetRepository,
   AuthCredentialRepository,
+  AuthSessionRepository,
   BusRepository,
   ScheduleRepository,
   CurrentLocationRepository,
@@ -41,7 +44,7 @@ import type {
   NotificationRepository,
 } from '../repositories/interfaces';
 import { nowIso } from '../websocket/protocol';
-import { locationEventBus, type LocationEventBus } from './locationEvents';
+import { locationEventBus, LocationEventBus } from './locationEvents';
 
 class BusService {
   constructor(private readonly buses: BusRepository) {}
@@ -233,6 +236,7 @@ class AdminService {
     private readonly credentials: AuthCredentialRepository,
     private readonly students: StudentRepository,
     private readonly studentWhitelist: StudentWhitelistRepository,
+    private readonly sessions: AuthSessionRepository,
   ) {}
 
   async dashboard() {
@@ -281,6 +285,10 @@ class AdminService {
     const name = parseRequiredText(body.name, 'Student name');
     const busId = parseOptionalText(body.busId);
     const routeId = parseOptionalText(body.routeId) ?? 'ROUTE-CURRENT';
+    const studentCode = parseOptionalText(body.studentCode);
+    const pinnedStopId = parseOptionalText(body.pinnedStopId);
+    const stopAlias = parseOptionalText(body.stopAlias) ?? 'Home';
+    await validateStudentReferences({ busId, routeId, pinnedStopId }, { buses: this.busRepository, routes: this.routes, stops: this.stops });
 
     if (busId) {
       assertCanonicalBusId(busId);
@@ -303,11 +311,11 @@ class AdminService {
       studentId: `student_${randomUUID()}`,
       userId: user.userId,
       name,
-      studentCode: parseOptionalText(body.studentCode),
+      studentCode,
       busId,
       routeId,
-      pinnedStopId: parseOptionalText(body.pinnedStopId),
-      stopAlias: parseOptionalText(body.stopAlias) ?? 'Home',
+      pinnedStopId,
+      stopAlias,
       customPin: null,
     });
 
@@ -319,6 +327,7 @@ class AdminService {
     const status = parseAccountStatus(body.status);
     const updated = await this.users.updateAccount(userId, { status });
     if (!updated) throw notFound('USER_NOT_FOUND', 'User was not found.');
+    if (status !== 'ACTIVE') await this.sessions.revokeAllForUser(userId, nowIso());
     return updated;
   }
 
@@ -328,6 +337,7 @@ class AdminService {
     const user = await this.users.findById(userId);
     if (!user) throw notFound('USER_NOT_FOUND', 'User was not found.');
     await this.credentials.upsert(await hashPassword(user.userId, password));
+    await this.sessions.revokeAllForUser(userId, nowIso());
     const updated = await this.users.updateAccount(userId, { mustChangePassword: true, status: 'ACTIVE', active: true });
     if (!updated) throw notFound('USER_NOT_FOUND', 'User was not found.');
     return updated;
@@ -490,6 +500,17 @@ class StopService {
 }
 
 class TripService {
+  private readonly pendingTripOps = new Map<string, Promise<unknown>>();
+
+  private serialize<T>(busId: string, work: () => Promise<T>): Promise<T> {
+    const previous = this.pendingTripOps.get(busId) ?? Promise.resolve();
+    const next = previous.catch(() => {}).then(work);
+    this.pendingTripOps.set(busId, next);
+    return next.finally(() => {
+      if (this.pendingTripOps.get(busId) === next) this.pendingTripOps.delete(busId);
+    });
+  }
+
   constructor(
     private readonly trips: TripRepository,
     private readonly buses: BusRepository,
@@ -525,35 +546,37 @@ class TripService {
     const deviceId = typeof payload.deviceId === 'string' ? payload.deviceId : null;
     assertCanonicalBusId(busId);
 
-    const [driver, bus] = await Promise.all([this.drivers.findByUserId(userId), this.buses.findById(busId)]);
-    if (!driver) throw notFound('DRIVER_NOT_FOUND', 'Driver was not found.');
-    if (!driver.active) throw new AppError(403, 'DRIVER_DISABLED', 'Driver account is disabled.');
-    if (!bus) throw notFound('BUS_NOT_FOUND', 'Bus was not found.');
+    return this.serialize(busId, async () => {
+      const [driver, bus] = await Promise.all([this.drivers.findByUserId(userId), this.buses.findById(busId)]);
+      if (!driver) throw notFound('DRIVER_NOT_FOUND', 'Driver was not found.');
+      if (!driver.active) throw new AppError(403, 'DRIVER_DISABLED', 'Driver account is disabled.');
+      if (!bus) throw notFound('BUS_NOT_FOUND', 'Bus was not found.');
 
-    const { assignment } = await this.assignments.validateDriverBusAssignment(driver.driverId, busId);
+      const { assignment } = await this.assignments.validateDriverBusAssignment(driver.driverId, busId);
 
-    let existing = await this.trips.findActiveByBusId(busId);
-    if (existing && assignment.scheduleStartTime && Date.parse(existing.startedAt) < currentWindowStart({ startTime: assignment.scheduleStartTime })) {
-      await this.trips.complete(existing.tripId, nowIso());
-      existing = null;
-    }
-    if (existing) {
-      if (existing.driverId === driver.driverId) return existing;
-      throw new AppError(409, 'BUS_ALREADY_ACTIVE', 'Bus already has an active trip.');
-    }
+      let existing = await this.trips.findActiveByBusId(busId);
+      if (existing && assignment.scheduleStartTime && Date.parse(existing.startedAt) < currentWindowStart({ startTime: assignment.scheduleStartTime })) {
+        await this.trips.complete(existing.tripId, nowIso());
+        existing = null;
+      }
+      if (existing) {
+        if (existing.driverId === driver.driverId) return existing;
+        throw new AppError(409, 'BUS_ALREADY_ACTIVE', 'Bus already has an active trip.');
+      }
 
-    const trip = await this.trips.create({
-      tripId: `trip_${randomUUID()}`,
-      busId,
-      driverId: driver.driverId,
-      routeId: bus.routeId ?? 'ROUTE-CURRENT',
-      status: 'ACTIVE',
-      startedAt: nowIso(),
-      endedAt: null,
-      createdByDeviceId: deviceId,
+      const trip = await this.trips.create({
+        tripId: `trip_${randomUUID()}`,
+        busId,
+        driverId: driver.driverId,
+        routeId: bus.routeId ?? 'ROUTE-CURRENT',
+        status: 'ACTIVE',
+        startedAt: nowIso(),
+        endedAt: null,
+        createdByDeviceId: deviceId,
+      });
+      await this.notifications?.notifyTripStarted(trip);
+      return trip;
     });
-    await this.notifications?.notifyTripStarted(trip);
-    return trip;
   }
 
   async stopForDriver(userId: string, tripId: string) {
@@ -566,9 +589,13 @@ class TripService {
     if (trip.driverId !== driver.driverId) throw new AppError(403, 'FORBIDDEN', 'Driver cannot stop this trip.');
     if (trip.status !== 'ACTIVE') return trip;
 
-    const completed = await this.trips.complete(tripId, nowIso());
-    if (!completed) throw notFound('TRIP_NOT_FOUND', 'Trip was not found.');
-    return completed;
+    return this.serialize(trip.busId, async () => {
+      const current = await this.trips.findById(tripId);
+      if (!current || current.status !== 'ACTIVE') return current ?? trip;
+      const completed = await this.trips.complete(tripId, nowIso());
+      if (!completed) throw notFound('TRIP_NOT_FOUND', 'Trip was not found.');
+      return completed;
+    });
   }
 }
 
@@ -667,6 +694,10 @@ class LocationService {
     this.events.publish(location);
     await this.notifications?.evaluateLocation(location);
     return location;
+  }
+
+  async refreshOneStatus(snapshot: CurrentBusLocation, nowMs = Date.now()) {
+    return this.updateStatusIfNeeded(snapshot, nowMs);
   }
 
   private async updateStatusIfNeeded(snapshot: CurrentBusLocation, nowMs = Date.now()) {
@@ -891,7 +922,12 @@ class NotificationService {
 }
 
 class StudentService {
-  constructor(private readonly students: StudentRepository) {}
+  constructor(
+    private readonly students: StudentRepository,
+    private readonly buses: BusRepository,
+    private readonly routes: RouteRepository,
+    private readonly stops: StopRepository,
+  ) {}
 
   async getForUser(userId: string) {
     const student = await this.students.findByUserId(userId);
@@ -899,19 +935,39 @@ class StudentService {
     return student;
   }
 
-  async updatePreferences(
-    userId: string,
-    preferences: {
-      busId?: string | null;
-      routeId?: string | null;
-      pinnedStopId?: string | null;
-      stopAlias?: string;
-      customPin?: { lat: number; lng: number } | null;
-    },
-  ) {
+  async updatePreferences(userId: string, rawPreferences: unknown) {
     const student = await this.students.findByUserId(userId);
     if (!student) throw notFound('STUDENT_NOT_FOUND', 'Student profile was not found.');
-    return this.students.updatePreferences(userId, preferences);
+    const input = parseObject(rawPreferences);
+
+    let busId: string | null | undefined = undefined;
+    if (input.busId !== undefined) {
+      busId = parseOptionalText(input.busId);
+      if (busId) {
+        assertCanonicalBusId(busId);
+        const bus = await this.buses.findById(busId);
+        if (!bus) throw notFound('BUS_NOT_FOUND', 'Bus was not found.');
+      }
+    }
+
+    const routeId = input.routeId !== undefined ? parseOptionalText(input.routeId) : undefined;
+    const pinnedStopId = input.pinnedStopId !== undefined ? parseOptionalText(input.pinnedStopId) : undefined;
+    const stopAlias = input.stopAlias !== undefined ? (parseOptionalText(input.stopAlias) ?? 'Home') : undefined;
+    const customPin = input.customPin !== undefined ? parseCustomPin(input.customPin) : undefined;
+
+    await validateStudentReferences({
+      busId: busId === undefined ? student.busId : busId,
+      routeId: routeId === undefined ? student.routeId : routeId,
+      pinnedStopId: pinnedStopId === undefined ? student.pinnedStopId : pinnedStopId,
+    }, { buses: this.buses, routes: this.routes, stops: this.stops });
+
+    return this.students.updatePreferences(userId, {
+      ...(busId !== undefined ? { busId } : {}),
+      ...(routeId !== undefined ? { routeId } : {}),
+      ...(pinnedStopId !== undefined ? { pinnedStopId } : {}),
+      ...(stopAlias !== undefined ? { stopAlias } : {}),
+      ...(customPin !== undefined ? { customPin } : {}),
+    });
   }
 }
 
@@ -919,6 +975,7 @@ class PasswordService {
   constructor(
     private readonly users: UserRepository,
     private readonly credentials: AuthCredentialRepository,
+    private readonly sessions: AuthSessionRepository,
   ) {}
 
   async changePassword(userId: string, input: unknown) {
@@ -926,7 +983,15 @@ class PasswordService {
     const password = parsePassword(body.password);
     const user = await this.users.findById(userId);
     if (!user) throw notFound('USER_NOT_FOUND', 'User was not found.');
+    const current = await this.credentials.findByUserId(userId);
+    if (typeof body.currentPassword !== 'string' || !body.currentPassword) {
+      throw badRequest('CURRENT_PASSWORD_REQUIRED', 'Current password is required.');
+    }
+    if (!current || !(await verifyPassword(body.currentPassword, current))) {
+      throw new AppError(401, 'AUTH_INVALID', 'Current password is incorrect.');
+    }
     await this.credentials.upsert(await hashPassword(user.userId, password));
+    await this.sessions.revokeAllForUser(userId, nowIso());
     const updated = await this.users.updateAccount(userId, { mustChangePassword: false });
     if (!updated) throw notFound('USER_NOT_FOUND', 'User was not found.');
     return updated;
@@ -953,7 +1018,7 @@ export function computeBusRealtimeStatus(receivedAt: string, nowMs = Date.now())
   return 'LIVE';
 }
 
-export function createDomainServices(repositories: DomainRepositories, events: LocationEventBus = locationEventBus) {
+function createScopedDomainServices(repositories: DomainRepositories, events: LocationEventBus) {
   const buses = new BusService(repositories.buses);
   const drivers = new DriverService(repositories.drivers, repositories.users, repositories.authCredentials);
   const assignments = new AssignmentService(repositories.assignments, repositories.drivers, repositories.buses, repositories.schedules);
@@ -982,8 +1047,8 @@ export function createDomainServices(repositories: DomainRepositories, events: L
     ),
     liveStates,
     notifications,
-    students: new StudentService(repositories.students),
-    passwords: new PasswordService(repositories.users, repositories.authCredentials),
+    students: new StudentService(repositories.students, repositories.buses, repositories.routes, repositories.stops),
+    passwords: new PasswordService(repositories.users, repositories.authCredentials, repositories.authSessions),
     admin: new AdminService(
       buses,
       drivers,
@@ -1000,6 +1065,7 @@ export function createDomainServices(repositories: DomainRepositories, events: L
       repositories.authCredentials,
       repositories.students,
       repositories.studentWhitelist,
+      repositories.authSessions,
     ),
   };
 }
@@ -1200,6 +1266,70 @@ function parseMatches(value: unknown): AssignmentPresetMatch[] {
   return matches;
 }
 
-export type DomainServices = ReturnType<typeof createDomainServices>;
+export type DomainServices = ReturnType<typeof createScopedDomainServices>;
+
+export function createDomainServices(repositories: DomainRepositories, events: LocationEventBus = locationEventBus): DomainServices {
+  const services = createScopedDomainServices(repositories, events);
+  if (!repositories.withTransaction) return services;
+
+  const run = async <T>(key: string, work: (scoped: DomainServices) => Promise<T>): Promise<T> => {
+    const pending: CurrentBusLocation[] = [];
+    const buffered = new LocationEventBus();
+    buffered.subscribe((location) => pending.push(location));
+    const result = await repositories.withTransaction!(key, (scoped) => work(createScopedDomainServices(scoped, buffered)));
+    // Never broadcast changes from a transaction that later rolls back.
+    for (const location of pending) events.publish(location);
+    return result;
+  };
+  services.trips.startForDriver = async (userId, input) => {
+    const body = parseObject(input);
+    const busId = parseRequiredText(body.busId, 'busId');
+    assertCanonicalBusId(busId);
+    return run(`bus:${busId}`, (scoped) => scoped.trips.startForDriver(userId, body));
+  };
+  services.trips.stopForDriver = async (userId, tripId) => {
+    const trip = await repositories.trips.findById(tripId);
+    if (!trip) throw notFound('TRIP_NOT_FOUND', 'Trip was not found.');
+    return run(`bus:${trip.busId}`, (scoped) => scoped.trips.stopForDriver(userId, tripId));
+  };
+  services.locations.updateFromDriverRealtime = async (payload) => {
+    const parsed = parseRealtimeLocationUpdateInput(payload);
+    return run(`bus:${parsed.busId}`, (scoped) => scoped.locations.updateFromDriverRealtime(payload));
+  };
+  services.locations.updateFromDevelopmentInjection = async (busId, payload) => {
+    assertCanonicalBusId(busId);
+    return run(`bus:${busId}`, (scoped) => scoped.locations.updateFromDevelopmentInjection(busId, payload));
+  };
+  services.locations.getCurrentForBus = async (busId) => {
+    assertCanonicalBusId(busId);
+    return run(`bus:${busId}`, (scoped) => scoped.locations.getCurrentForBus(busId));
+  };
+  services.locations.refreshStatuses = async (nowMs = Date.now()) => {
+    const changed: CurrentBusLocation[] = [];
+    for (const snapshot of await repositories.currentLocations.list()) {
+      const location = await run(`bus:${snapshot.busId}`, (scoped) => scoped.locations.refreshOneStatus(snapshot, nowMs));
+      if (location.status !== snapshot.status) changed.push(location);
+    }
+    return changed;
+  };
+  services.students.updatePreferences = (userId, input) => run(`student:${userId}`, (scoped) => scoped.students.updatePreferences(userId, input));
+  services.passwords.changePassword = (userId, input) => run(`auth:${userId}`, (scoped) => scoped.passwords.changePassword(userId, input));
+  services.admin.resetUserPassword = (userId, input) => run(`auth:${userId}`, (scoped) => scoped.admin.resetUserPassword(userId, input));
+  services.admin.updateUserStatus = (userId, input) => run(`auth:${userId}`, (scoped) => scoped.admin.updateUserStatus(userId, input));
+  services.admin.deleteUser = (userId) => run(`auth:${userId}`, (scoped) => scoped.admin.deleteUser(userId));
+  services.admin.createAdminUser = async (input) => {
+    const email = parseEmail(parseObject(input).email);
+    return run(`register:${email}`, (scoped) => scoped.admin.createAdminUser(input));
+  };
+  services.admin.createStudentUser = async (adminId, input) => {
+    const email = parseEmail(parseObject(input).email);
+    return run(`register:${email}`, (scoped) => scoped.admin.createStudentUser(adminId, input));
+  };
+  services.drivers.create = async (input) => {
+    const email = parseEmail(parseObject(input).email);
+    return run(`register:${email}`, (scoped) => scoped.drivers.create(input));
+  };
+  return services;
+}
 
 export const domainServices = createDomainServices(createInMemoryRepositories());

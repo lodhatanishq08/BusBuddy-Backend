@@ -122,3 +122,24 @@ export function parseRealtimeLocationUpdateInput(payload: unknown): RealtimeLoca
     recordedAt: record.recordedAt,
   };
 }
+
+export function parseCustomPin(value: unknown): { lat: number; lng: number } | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw badRequest('INVALID_CUSTOM_PIN', 'Custom pin must include latitude and longitude.');
+  }
+  const raw = value as { lat?: unknown; lng?: unknown; latitude?: unknown; longitude?: unknown };
+  const latitude = raw.lat ?? raw.latitude;
+  const longitude = raw.lng ?? raw.longitude;
+  const numeric = (coordinate: unknown): number => {
+    if (typeof coordinate === 'number') return coordinate;
+    if (typeof coordinate === 'string' && coordinate.trim() !== '') return Number(coordinate);
+    return NaN;
+  };
+  const lat = numeric(latitude);
+  const lng = numeric(longitude);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+    throw badRequest('INVALID_CUSTOM_PIN', 'Custom pin must include valid latitude and longitude.');
+  }
+  return { lat, lng };
+}

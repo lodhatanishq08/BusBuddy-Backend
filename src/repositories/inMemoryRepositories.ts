@@ -1,4 +1,5 @@
 import { scryptSync } from 'crypto';
+import { AppError } from '../domain/errors';
 import type {
   AuthCredential,
   AuthSession,
@@ -337,6 +338,12 @@ export class InMemoryTripRepository implements TripRepository {
   }
 
   async create(trip: Trip): Promise<Trip> {
+    if (trip.status === 'ACTIVE') {
+      const active = [...this.trips.values()].find((t) => t.busId === trip.busId && t.status === 'ACTIVE');
+      if (active) {
+        throw new AppError(409, 'BUS_ALREADY_ACTIVE', 'Bus already has an active trip.');
+      }
+    }
     this.trips.set(trip.tripId, trip);
     return trip;
   }
@@ -411,10 +418,16 @@ export class InMemoryUserRepository implements UserRepository {
     role: User['role'];
     mustChangePassword?: boolean;
   }): Promise<User> {
+    const normalizedEmail = input.email.toLowerCase();
+    const existing = [...this.users.values()].find((u) => u.email.toLowerCase() === normalizedEmail);
+    if (existing) {
+      throw new AppError(409, 'EMAIL_ALREADY_REGISTERED', 'Email is already registered.');
+    }
+
     const now = new Date().toISOString();
     const user: User = {
       userId: input.userId,
-      email: input.email.toLowerCase(),
+      email: normalizedEmail,
       role: input.role,
       active: true,
       status: 'ACTIVE',
@@ -471,6 +484,12 @@ export class InMemoryAuthCredentialRepository implements AuthCredentialRepositor
 
 export class InMemoryAuthSessionRepository implements AuthSessionRepository {
   private readonly sessions = new Map<string, AuthSession>();
+
+  async revokeAllForUser(userId: string, revokedAt: string): Promise<void> {
+    for (const [id, session] of this.sessions) {
+      if (session.userId === userId && !session.revokedAt) this.sessions.set(id, { ...session, revokedAt });
+    }
+  }
 
   async create(session: AuthSession): Promise<AuthSession> {
     this.sessions.set(session.sessionId, session);

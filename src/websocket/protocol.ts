@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { badRequest } from '../domain/errors';
 import type { PongPayload, RealtimeEnvelope, RealtimeErrorPayload } from '../types/realtime';
 
 export function nowIso(): string {
@@ -41,31 +42,31 @@ export function parseEnvelope(raw: string): RealtimeEnvelope<Record<string, unkn
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new Error('Message is not valid JSON.');
+    throw badRequest('INVALID_MESSAGE', 'Message is not valid JSON.');
   }
 
   if (!isRecord(parsed)) {
-    throw new Error('Message must be a JSON object.');
+    throw badRequest('INVALID_MESSAGE', 'Message must be a JSON object.');
   }
 
   if (typeof parsed.type !== 'string' || parsed.type.length === 0) {
-    throw new Error('Message type is required.');
+    throw badRequest('INVALID_MESSAGE', 'Message type is required.');
   }
 
   if (parsed.version !== 1) {
-    throw new Error('Message version must be 1.');
+    throw badRequest('INVALID_MESSAGE', 'Message version must be 1.');
   }
 
   if (typeof parsed.messageId !== 'string' || parsed.messageId.length === 0) {
-    throw new Error('messageId is required.');
+    throw badRequest('INVALID_MESSAGE', 'messageId is required.');
   }
 
   if (typeof parsed.sentAt !== 'string' || Number.isNaN(Date.parse(parsed.sentAt))) {
-    throw new Error('sentAt must be a UTC ISO timestamp string.');
+    throw badRequest('INVALID_MESSAGE', 'sentAt must be a UTC ISO timestamp string.');
   }
 
   if (!isRecord(parsed.payload)) {
-    throw new Error('payload must be an object.');
+    throw badRequest('INVALID_MESSAGE', 'payload must be an object.');
   }
 
   return {

@@ -1,3 +1,5 @@
+> **Updated release:** Read [PATCH_NOTES.md](PATCH_NOTES.md) before deployment. Migration 007 is required; password changes now require `currentPassword` and a new login afterward. Environment configuration is left to you.
+
 # BusBuddy Backend
 
 IMPLEMENTED — BusBuddy-native PostgreSQL backend with REST auth and WebSocket realtime.

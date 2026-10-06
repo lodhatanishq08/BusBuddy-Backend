@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createRateLimits } from '../../middleware/rateLimits';
 import { requireAuth } from '../../auth/httpAuth';
 import { createNativeAuthService, type AuthResult, type NativeAuthService } from '../../auth/native/nativeAuthService';
 import type { AuthVerifier } from '../../auth/principal';
@@ -11,6 +12,7 @@ import { asyncHandler, dataResponse, pathParam } from './helpers';
 const refreshCookieName = 'busbuddy_refresh';
 
 export interface ApiV1RouterOptions {
+  limits?: ReturnType<typeof createRateLimits>;
   authVerifier?: AuthVerifier;
   nativeAuthService?: NativeAuthService;
   services?: DomainServices;
@@ -18,16 +20,10 @@ export interface ApiV1RouterOptions {
 
 function createDefaultOptions(): Required<ApiV1RouterOptions> {
   const repositories = createInMemoryRepositories();
-  const nativeAuthService = createNativeAuthService({
-    users: repositories.users,
-    credentials: repositories.authCredentials,
-    sessions: repositories.authSessions,
-    students: repositories.students,
-    drivers: repositories.drivers,
-    studentWhitelist: repositories.studentWhitelist,
-  });
+  const nativeAuthService = createNativeAuthService(repositories);
 
   return {
+    limits: createRateLimits(),
     authVerifier: nativeAuthService.createVerifier(),
     nativeAuthService,
     services: createDomainServices(repositories),
@@ -113,7 +109,7 @@ export function createApiV1Router(options: ApiV1RouterOptions | AuthVerifier = {
     'verifyIdToken' in options
       ? { ...createDefaultOptions(), authVerifier: options }
       : { ...createDefaultOptions(), ...options };
-  const { authVerifier, nativeAuthService, services } = resolvedOptions;
+  const { authVerifier, nativeAuthService, services, limits } = resolvedOptions;
   const apiV1Router = Router();
 
 apiV1Router.get('/', (_req, res) => {
@@ -173,12 +169,15 @@ apiV1Router.post(
 apiV1Router.post(
   '/auth/change-password',
   requireAuth(authVerifier),
+  limits.password,
   asyncHandler(async (req, res) => {
     if (!req.principal?.subjectId) {
       res.status(401).json({ error: { code: 'AUTH_REQUIRED', message: 'Authentication is required.' } });
       return;
     }
-    res.json(dataResponse(await services.passwords.changePassword(req.principal.subjectId, req.body ?? {})));
+    const user = await services.passwords.changePassword(req.principal.subjectId, req.body ?? {});
+    clearRefreshCookie(res);
+    res.json(dataResponse(user));
   }),
 );
 
@@ -422,6 +421,7 @@ apiV1Router.get(
 apiV1Router.post(
   '/drivers/me/location',
   requireAuth(authVerifier),
+  limits.telemetry,
   asyncHandler(async (req, res) => {
     if (req.principal?.role !== 'DRIVER') {
       res.status(403).json({ error: { code: 'DRIVER_ROLE_REQUIRED', message: 'Driver role is required.' } });

@@ -1,4 +1,5 @@
-import type { Server } from 'node:http';
+import type { Server, IncomingMessage } from 'node:http';
+import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { AuthenticatedPrincipal, AuthVerifier } from '../auth/principal';
 import { env } from '../config/env';
@@ -9,6 +10,7 @@ import { locationEventBus } from '../services/locationEvents';
 import type { BusLocationPayload, RealtimeEnvelope } from '../types/realtime';
 import { createEnvelope, createError, createPong, parseEnvelope } from './protocol';
 import { logger } from '../utils/logger';
+import type { RateLimitRepository } from '../repositories/interfaces';
 
 type ClientRole = 'DRIVER' | 'STUDENT';
 
@@ -23,6 +25,7 @@ interface ConnectionContext {
 }
 
 export interface WebSocketOptions {
+  rateLimits?: RateLimitRepository;
   authVerifier?: AuthVerifier;
   services?: DomainServices;
 }
@@ -43,7 +46,36 @@ export function attachWebSocketServer(httpServer: Server, options: WebSocketOpti
   const services = options.services ?? domainServices;
   const clients = new Set<WebSocket>();
   const connections = new Map<WebSocket, ConnectionContext>();
-  const wss = new WebSocketServer({ server: httpServer, path: '/ws', maxPayload: 16 * 1024 });
+  const telemetryWindows = new Map<string, { hits: number; resetAt: number }>();
+  const consumeTelemetry = async (userId: string) => {
+    let hits: number;
+    if (options.rateLimits) {
+      hits = (await options.rateLimits.increment(`telemetry:${userId}`, 60_000)).totalHits;
+    } else {
+      const now = Date.now();
+      for (const [key, window] of telemetryWindows) if (window.resetAt <= now) telemetryWindows.delete(key);
+      const window = telemetryWindows.get(userId) ?? { hits: 0, resetAt: now + 60_000 };
+      hits = ++window.hits;
+      telemetryWindows.set(userId, window);
+    }
+    if (hits > 300) throw new AppError(429, 'RATE_LIMITED', 'Too many location updates. Retry after one minute.');
+  };
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+  const upgrade = (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    socket.on('error', () => socket.destroy());
+    const pathname = request.url?.split('?')[0];
+    if (pathname !== '/ws') {
+      socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n', () => socket.destroy());
+      return;
+    }
+    const origin = request.headers.origin;
+    if (origin && !env.corsOrigins.includes(origin)) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n', () => socket.destroy());
+      return;
+    }
+    wss.handleUpgrade(request, socket, head, (client) => wss.emit('connection', client, request));
+  };
+  httpServer.on('upgrade', upgrade);
   const stateRequests = new Map<string, Promise<void>>();
   let closing = false;
   let sweeping = false;
@@ -133,7 +165,7 @@ export function attachWebSocketServer(httpServer: Server, options: WebSocketOpti
       // Authenticate hello before processing GPS frames arriving immediately after it.
       queue = queue.then(async () => {
         if (socket.readyState !== WebSocket.OPEN) return;
-        await handleMessage(socket, connections, raw, authVerifier, services);
+        await handleMessage(socket, connections, raw, authVerifier, services, consumeTelemetry);
         if (context.role === 'STUDENT' && context.busId && context.lastState === undefined) await publishState(context.busId);
       }).catch((error) => {
         const { code, message } = toRealtimeError(error);
@@ -182,6 +214,7 @@ export function attachWebSocketServer(httpServer: Server, options: WebSocketOpti
     close: () =>
       new Promise<void>((resolve, reject) => {
         unsubscribeFromLocations();
+        httpServer.off('upgrade', upgrade);
         closing = true;
         clearInterval(statusSweep);
 
@@ -207,6 +240,7 @@ async function handleMessage(
   raw: string,
   authVerifier: AuthVerifier,
   services: DomainServices,
+  consumeTelemetry: (userId: string) => Promise<void>,
 ): Promise<void> {
   const context = connections.get(socket);
 
@@ -229,6 +263,7 @@ async function handleMessage(
 
     if (envelope.type === 'location_update') {
       if (context.authToken) await authVerifier.verifyIdToken(context.authToken);
+      if (context.role === 'DRIVER' && context.principal) await consumeTelemetry(context.principal.subjectId);
       await handleLocationUpdate(socket, context, envelope, services);
       return;
     }
@@ -378,22 +413,20 @@ async function handleLocationUpdate(
 }
 
 function toRealtimeError(error: unknown): { code: Parameters<typeof createError>[0]; message: string } {
-  if (error instanceof AppError) {
-    if (error.code === 'BUS_NOT_ASSIGNED') return { code: 'BUS_NOT_ASSIGNED', message: error.message };
-    if (error.code === 'TRIP_NOT_ACTIVE' || error.code === 'TRIP_NOT_FOUND') return { code: 'TRIP_NOT_ACTIVE', message: error.message };
-    if (error.code === 'AUTH_REQUIRED' || error.code === 'AUTH_INVALID' || error.code === 'AUTH_EXPIRED' || error.code === 'FORBIDDEN') {
-      return { code: error.code, message: error.message };
-    }
-    if (error.code === 'INVALID_LOCATION' || error.code === 'INVALID_BUS_ID' || error.code === 'BUS_NOT_FOUND') {
-      return { code: 'INVALID_LOCATION', message: error.message };
-    }
+  const code = (error instanceof AppError ? error.code : (error as { code?: string })?.code) as string | undefined;
+
+  if (code === 'BUS_NOT_ASSIGNED') return { code: 'BUS_NOT_ASSIGNED', message: (error as Error).message };
+  if (code === 'RATE_LIMITED') return { code, message: 'Too many location updates. Retry after one minute.' };
+  if (code === 'TRIP_NOT_ACTIVE' || code === 'TRIP_NOT_FOUND') return { code: 'TRIP_NOT_ACTIVE', message: (error as Error).message };
+  if (code === 'AUTH_REQUIRED' || code === 'AUTH_INVALID' || code === 'AUTH_EXPIRED' || code === 'FORBIDDEN') {
+    return { code, message: code.startsWith('AUTH_') ? 'Authentication token is invalid or expired.' : 'Access denied.' };
+  }
+  if (code === 'INVALID_LOCATION' || code === 'INVALID_BUS_ID' || code === 'BUS_NOT_FOUND') {
+    return { code: 'INVALID_LOCATION', message: (error as Error).message };
   }
 
-  if (error instanceof Error) {
-    return { code: 'INVALID_MESSAGE', message: error.message };
-  }
-
-  return { code: 'INVALID_MESSAGE', message: 'Malformed WebSocket message.' };
+  if (error instanceof AppError && error.statusCode < 500) return { code: 'INVALID_MESSAGE', message: error.message };
+  return { code: 'SERVER_ERROR', message: 'Internal server error.' };
 }
 
 function broadcastToStudents<TPayload>(

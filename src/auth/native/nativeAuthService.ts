@@ -1,8 +1,11 @@
 import { randomUUID } from 'crypto';
 import { AppError, badRequest, notFound } from '../../domain/errors';
 import type { AuthSession, Driver, StudentProfile, User, UserRole } from '../../domain/models';
+import { validateStudentReferences } from '../../domain/studentReferences';
+import { parseCustomPin } from '../../domain/validation';
 import { env } from '../../config/env';
 import type {
+  DomainRepositories,
   AuthCredentialRepository,
   AuthSessionRepository,
   DriverRepository,
@@ -15,6 +18,8 @@ import { hashPassword, verifyPassword } from './password';
 import { createAccessToken, createRefreshToken, hashRefreshToken, verifyAccessToken } from './tokens';
 
 export interface NativeAuthRepositories {
+  domain?: DomainRepositories;
+  withTransaction?<T>(lockKey: string, work: (repositories: NativeAuthRepositories) => Promise<T>): Promise<T>;
   users: UserRepository;
   credentials: AuthCredentialRepository;
   sessions: AuthSessionRepository;
@@ -59,52 +64,29 @@ function parseOptionalString(value: unknown): string | null {
   return value.trim() || null;
 }
 
-function parseCustomPin(value: unknown): { lat: number; lng: number } | null {
-  if (value === undefined || value === null) return null;
-  if (typeof value !== 'object') throw badRequest('INVALID_CUSTOM_PIN', 'Custom pin must include latitude and longitude.');
-  const raw = value as { lat?: unknown; lng?: unknown; latitude?: unknown; longitude?: unknown };
-  const lat = Number(raw.lat ?? raw.latitude);
-  const lng = Number(raw.lng ?? raw.longitude);
-  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
-    throw badRequest('INVALID_CUSTOM_PIN', 'Custom pin must include valid latitude and longitude.');
-  }
-  return { lat, lng };
-}
-
 export class NativeAuthService {
+  private readonly pendingRegistrations = new Map<string, Promise<unknown>>();
+
+  private serializeRegistration<T>(email: string, work: () => Promise<T>): Promise<T> {
+    const previous = this.pendingRegistrations.get(email) ?? Promise.resolve();
+    const next = previous.catch(() => {}).then(work);
+    this.pendingRegistrations.set(email, next);
+    return next.finally(() => {
+      if (this.pendingRegistrations.get(email) === next) this.pendingRegistrations.delete(email);
+    });
+  }
+
   constructor(private readonly repositories: NativeAuthRepositories) {}
 
   async registerStudent(rawInput: unknown): Promise<AuthResult> {
-    const input = rawInput && typeof rawInput === 'object' ? (rawInput as Record<string, unknown>) : {};
+    if (!rawInput || typeof rawInput !== 'object' || Array.isArray(rawInput)) throw badRequest('INVALID_INPUT', 'Expected a JSON object.');
+    const input = rawInput as Record<string, unknown>;
     const email = normalizeEmail(input.email);
     const password = parsePassword(input.password);
     const name = parseOptionalString(input.name);
-
-    if (!name) {
-      throw badRequest('INVALID_NAME', 'Student name is required.');
-    }
-
-    const allowedEmail = await this.repositories.studentWhitelist.findByEmail(email);
-    if (!allowedEmail) {
-      throw new AppError(403, 'STUDENT_NOT_WHITELISTED', 'This email is not approved for student registration.');
-    }
-
-    const existing = await this.repositories.users.findByEmail(email);
-    if (existing) {
-      throw new AppError(409, 'EMAIL_ALREADY_REGISTERED', 'Email is already registered.');
-    }
-
-    const userId = `user_${randomUUID()}`;
-    const studentId = `student_${randomUUID()}`;
-    const user = await this.repositories.users.create({
-      userId,
-      email,
-      role: 'STUDENT',
-    });
-    await this.repositories.credentials.upsert(await hashPassword(userId, password));
-    const student = await this.repositories.students.create({
-      studentId,
-      userId,
+    if (!name) throw badRequest('INVALID_NAME', 'Student name is required.');
+    // Parse every field before the first write, including optional fields.
+    const profile = {
       name,
       studentCode: parseOptionalString(input.studentCode),
       busId: parseOptionalString(input.busId),
@@ -112,13 +94,25 @@ export class NativeAuthService {
       pinnedStopId: parseOptionalString(input.pinnedStopId),
       stopAlias: parseOptionalString(input.stopAlias) ?? 'Home',
       customPin: parseCustomPin(input.customPin),
-    });
-
-    return {
-      user,
-      student,
-      tokens: await this.createSessionTokens(user),
     };
+    if (this.repositories.withTransaction) {
+      return this.repositories.withTransaction(`register:${email}`, (repositories) => new NativeAuthService(repositories).registerStudent(input));
+    }
+    return this.serializeRegistration(email, async () => {
+      if (!(await this.repositories.studentWhitelist.findByEmail(email))) {
+        throw new AppError(403, 'STUDENT_NOT_WHITELISTED', 'This email is not approved for student registration.');
+      }
+      if (await this.repositories.users.findByEmail(email)) {
+        throw new AppError(409, 'EMAIL_ALREADY_REGISTERED', 'Email is already registered.');
+      }
+      if (this.repositories.domain) await validateStudentReferences(profile, this.repositories.domain);
+      const userId = `user_${randomUUID()}`;
+      const credential = await hashPassword(userId, password);
+      const user = await this.repositories.users.create({ userId, email, role: 'STUDENT' });
+      await this.repositories.credentials.upsert(credential);
+      const student = await this.repositories.students.create({ ...profile, userId, studentId: `student_${randomUUID()}` });
+      return { user, student, tokens: await this.createSessionTokens(user) };
+    });
   }
 
   async login(rawInput: unknown): Promise<AuthResult> {
@@ -129,6 +123,11 @@ export class NativeAuthService {
 
     if (!user || !isAccountEnabled(user)) {
       throw new AppError(401, 'AUTH_INVALID', 'Email or password is incorrect.');
+    }
+
+    // Serialize login session creation with password changes across processes.
+    if (this.repositories.withTransaction) {
+      return this.repositories.withTransaction(`auth:${user.userId}`, (repositories) => new NativeAuthService(repositories).login(input));
     }
 
     const credential = await this.repositories.credentials.findByUserId(user.userId);
@@ -199,7 +198,7 @@ export class NativeAuthService {
       this.repositories.users.findById(payload.sub),
     ]);
 
-    if (!session || session.revokedAt || Date.parse(session.expiresAt) <= Date.now() || !user || !isAccountEnabled(user)) {
+    if (!session || session.userId !== payload.sub || session.revokedAt || Date.parse(session.expiresAt) <= Date.now() || !user || !isAccountEnabled(user)) {
       throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
     }
 
@@ -259,8 +258,23 @@ export class NativeAuthService {
   }
 }
 
-export function createNativeAuthService(repositories: NativeAuthRepositories) {
-  return new NativeAuthService(repositories);
+function nativeRepositories(repositories: DomainRepositories): NativeAuthRepositories {
+  return {
+    domain: repositories,
+    users: repositories.users,
+    credentials: repositories.authCredentials,
+    sessions: repositories.authSessions,
+    students: repositories.students,
+    drivers: repositories.drivers,
+    studentWhitelist: repositories.studentWhitelist,
+    ...(repositories.withTransaction ? {
+      withTransaction: <T>(key: string, work: (scoped: NativeAuthRepositories) => Promise<T>) => repositories.withTransaction!(key, (scoped) => work(nativeRepositories(scoped))),
+    } : {}),
+  };
+}
+
+export function createNativeAuthService(repositories: NativeAuthRepositories | DomainRepositories) {
+  return new NativeAuthService('authCredentials' in repositories ? nativeRepositories(repositories) : repositories);
 }
 
 function isAccountEnabled(user: User): boolean {

@@ -130,6 +130,7 @@ export interface AuthCredentialRepository {
 }
 
 export interface AuthSessionRepository {
+  revokeAllForUser(userId: string, revokedAt: string): Promise<void>;
   create(session: AuthSession): Promise<AuthSession>;
   findById(sessionId: string): Promise<AuthSession | null>;
   findByRefreshTokenHash(refreshTokenHash: string): Promise<AuthSession | null>;
@@ -190,6 +191,9 @@ export interface NotificationRepository {
 }
 
 export interface DomainRepositories {
+  rateLimits?: RateLimitRepository;
+  // Callback repositories share one database transaction and a cross-process lock.
+  withTransaction?<T>(lockKey: string, work: (repositories: DomainRepositories) => Promise<T>): Promise<T>;
   buses: BusRepository;
   drivers: DriverRepository;
   assignments: AssignmentRepository;
@@ -206,4 +210,10 @@ export interface DomainRepositories {
   students: StudentRepository;
   studentWhitelist: StudentWhitelistRepository;
   notifications: NotificationRepository;
+}
+
+export interface RateLimitRepository {
+  increment(key: string, windowMs: number): Promise<{ totalHits: number; resetTime: Date }>;
+  decrement(key: string): Promise<void>;
+  reset(key: string): Promise<void>;
 }

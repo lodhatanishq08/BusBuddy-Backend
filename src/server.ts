@@ -7,36 +7,43 @@ import { createDomainServices } from './services/domainServices';
 import { logger } from './utils/logger';
 import { attachWebSocketServer } from './websocket/server';
 import { WebPushService } from './services/webPushService';
+import { getPostgresPool, closePostgresPool } from './db/pool';
+import { createPostgresLocationRelay } from './services/postgresRealtime';
+import { locationEventBus } from './services/locationEvents';
 
 const repositories = createRepositories();
 const services = createDomainServices(repositories);
-const nativeAuthService = createNativeAuthService({
-  users: repositories.users,
-  credentials: repositories.authCredentials,
-  sessions: repositories.authSessions,
-  students: repositories.students,
-  drivers: repositories.drivers,
-  studentWhitelist: repositories.studentWhitelist,
-});
+const nativeAuthService = createNativeAuthService(repositories);
 const authVerifier = nativeAuthService.createVerifier();
 const webPushService = new WebPushService(undefined, (busId) => services.liveStates.getForBus(busId));
 const app = createApp({ repositories, services, nativeAuthService, authVerifier, webPushService });
 const httpServer = createServer(app);
-const websocketRuntime = attachWebSocketServer(httpServer, { authVerifier, services });
+const websocketRuntime = attachWebSocketServer(httpServer, { authVerifier, services, rateLimits: repositories.rateLimits });
 let shuttingDown = false;
+const relay = env.repositoryMode === 'postgres'
+  ? createPostgresLocationRelay(getPostgresPool(), repositories.currentLocations, locationEventBus) : undefined;
 
-httpServer.listen(env.port, env.host, () => {
-  webPushService.start();
-  logger.info('Backend started', {
-    service: 'busbuddy-backend',
-    environment: env.nodeEnv,
+async function start() {
+  await relay?.start();
+  if (shuttingDown) return;
+  httpServer.listen(env.port, env.host, () => {
+    webPushService.start();
+    logger.info('Backend started', {
+      service: 'busbuddy-backend',
+      environment: env.nodeEnv,
+    });
+    logger.info('HTTP server listening', {
+      host: env.host,
+      port: env.port,
+      healthUrl: `http://localhost:${env.port}/health`,
+      webSocketUrl: `ws://localhost:${env.port}/ws`,
+    });
   });
-  logger.info('HTTP server listening', {
-    host: env.host,
-    port: env.port,
-    healthUrl: `http://localhost:${env.port}/health`,
-    webSocketUrl: `ws://localhost:${env.port}/ws`,
-  });
+}
+void start().catch(async () => {
+  logger.error('Backend startup failed');
+  process.exitCode = 1;
+  await shutdown('startup failure');
 });
 
 httpServer.on('error', (error) => {
@@ -44,9 +51,10 @@ httpServer.on('error', (error) => {
     message: error.message,
   });
   process.exitCode = 1;
+  void shutdown('server error');
 });
 
-async function shutdown(signal: NodeJS.Signals): Promise<void> {
+async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
 
@@ -54,8 +62,10 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
 
   try {
     await webPushService.stop();
+    await relay?.close();
     await websocketRuntime.close();
     await new Promise<void>((resolve, reject) => {
+      if (!httpServer.listening) { resolve(); return; }
       httpServer.close((error) => {
         if (error) {
           reject(error);
@@ -71,6 +81,8 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
       message: error instanceof Error ? error.message : 'Unknown shutdown error',
     });
     process.exitCode = 1;
+  } finally {
+    await closePostgresPool();
   }
 }
 

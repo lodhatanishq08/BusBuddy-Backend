@@ -13,12 +13,34 @@ export const notFoundHandler: RequestHandler = (req, res) => {
 };
 
 export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
+  const databaseError = error as { code?: string; constraint?: string } | null;
+  if (databaseError?.code === '23505') {
+    const constraint = databaseError.constraint;
+    const code = constraint === 'trips_one_active_bus' ? 'BUS_ALREADY_ACTIVE'
+      : constraint === 'users_email_key' || constraint === 'users_email_lower_unique' ? 'EMAIL_ALREADY_REGISTERED' : 'CONFLICT';
+    res.status(409).json({ error: { code, message: code === 'EMAIL_ALREADY_REGISTERED' ? 'Email is already registered.' : 'Resource already exists or conflicts with an active operation.' } });
+    return;
+  }
+  if (databaseError?.code === '23503') {
+    res.status(400).json({ error: { code: 'INVALID_REFERENCE', message: 'A referenced resource does not exist or is still in use.' } });
+    return;
+  }
   if (error instanceof AppError) {
     res.status(error.statusCode).json({
       error: {
         code: error.code,
         message: error.message,
         ...(error.details === undefined ? {} : { details: error.details }),
+      },
+    });
+    return;
+  }
+
+  if (error instanceof Error && error.message === 'Origin is not allowed by CORS.') {
+    res.status(403).json({
+      error: {
+        code: 'CORS_FORBIDDEN',
+        message: 'Origin is not allowed by CORS.',
       },
     });
     return;

@@ -1,5 +1,7 @@
 import cors from 'cors';
 import express from 'express';
+import helmet from 'helmet';
+import { createRateLimits } from './middleware/rateLimits';
 import type { AuthVerifier } from './auth/principal';
 import type { NativeAuthService } from './auth/native/nativeAuthService';
 import { createNativeAuthService } from './auth/native/nativeAuthService';
@@ -27,17 +29,12 @@ export function createApp(options: AppOptions = {}) {
   const services = options.services ?? createDomainServices(repositories);
   const nativeAuthService =
     options.nativeAuthService ??
-    createNativeAuthService({
-      users: repositories.users,
-      credentials: repositories.authCredentials,
-      sessions: repositories.authSessions,
-      students: repositories.students,
-      drivers: repositories.drivers,
-      studentWhitelist: repositories.studentWhitelist,
-    });
+    createNativeAuthService(repositories);
   const authVerifier = options.authVerifier ?? nativeAuthService.createVerifier();
 
   app.disable('x-powered-by');
+  app.use(helmet({ contentSecurityPolicy: false }));
+  const limits = createRateLimits(repositories.rateLimits);
 
   app.use(
     cors({
@@ -53,6 +50,8 @@ export function createApp(options: AppOptions = {}) {
     }),
   );
   app.use(express.json({ limit: '1mb' }));
+  app.use('/api/v1', limits.general);
+  app.use(['/api/v1/auth/login', '/api/v1/auth/register'], limits.authIp, limits.authAccount);
   app.use((req, res, next) => {
     const startedAt = Date.now();
     res.on('finish', () => {
@@ -68,7 +67,7 @@ export function createApp(options: AppOptions = {}) {
 
   app.use(healthRouter);
   app.use('/api/v1/push', (options.webPushService ?? new WebPushService()).router(authVerifier));
-  app.use('/api/v1', createApiV1Router({ authVerifier, nativeAuthService, services }));
+  app.use('/api/v1', createApiV1Router({ authVerifier, nativeAuthService, services, limits }));
   app.use(notFoundHandler);
   app.use(errorHandler);
 

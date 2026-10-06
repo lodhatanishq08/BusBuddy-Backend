@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>BusBuddy Backend - Concurrency, Code Quality & Security Audit Report</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 16mm 14mm 16mm 14mm;
+    }
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #1e293b;
+      background-color: #ffffff;
+      line-height: 1.55;
+      font-size: 13px;
+      margin: 0;
+      padding: 0;
+    }
+    .header {
+      border-bottom: 2px solid #2563eb;
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+    }
+    .title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+    h1 {
+      font-size: 24px;
+      font-weight: 800;
+      color: #0f172a;
+      margin: 0 0 6px 0;
+      letter-spacing: -0.5px;
+    }
+    .subtitle {
+      font-size: 14px;
+      color: #64748b;
+      margin: 0;
+    }
+    .meta-box {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin: 16px 0 24px 0;
+    }
+    .meta-item {
+      display: flex;
+      flex-direction: column;
+    }
+    .meta-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #64748b;
+      letter-spacing: 0.5px;
+      margin-bottom: 2px;
+    }
+    .meta-val {
+      font-size: 13px;
+      font-weight: 600;
+      color: #0f172a;
+    }
+    h2 {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 6px;
+      margin: 28px 0 12px 0;
+      page-break-after: avoid;
+    }
+    h3 {
+      font-size: 14px;
+      font-weight: 700;
+      color: #1e293b;
+      margin: 18px 0 6px 0;
+      page-break-after: avoid;
+    }
+    p {
+      margin: 0 0 10px 0;
+    }
+    ul, ol {
+      margin: 0 0 12px 0;
+      padding-left: 20px;
+    }
+    li {
+      margin-bottom: 4px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0 20px 0;
+      font-size: 12px;
+      page-break-inside: avoid;
+    }
+    th, td {
+      border: 1px solid #e2e8f0;
+      padding: 8px 10px;
+      text-align: left;
+    }
+    th {
+      background-color: #f1f5f9;
+      font-weight: 700;
+      color: #334155;
+    }
+    tr:nth-child(even) td {
+      background-color: #f8fafc;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .badge-high {
+      background-color: #ffe4e6;
+      color: #e11d48;
+    }
+    .badge-med {
+      background-color: #fef3c7;
+      color: #b45309;
+    }
+    .badge-low {
+      background-color: #e0f2fe;
+      color: #0284c7;
+    }
+    .badge-fixed {
+      background-color: #d1fae5;
+      color: #059669;
+    }
+    .badge-rec {
+      background-color: #ede9fe;
+      color: #6d28d9;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      page-break-inside: avoid;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .card-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .code-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      overflow-x: auto;
+      margin: 8px 0;
+      line-height: 1.45;
+    }
+    .callout {
+      border-left: 4px solid #2563eb;
+      background: #eff6ff;
+      padding: 10px 14px;
+      border-radius: 0 6px 6px 0;
+      margin: 12px 0;
+      font-size: 12px;
+    }
+    .callout-success {
+      border-left-color: #10b981;
+      background: #ecfdf5;
+    }
+    .callout-warning {
+      border-left-color: #f59e0b;
+      background: #fffbeb;
+    }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin: 14px 0 22px 0;
+    }
+    .summary-stat {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
+    }
+    .summary-stat-num {
+      font-size: 24px;
+      font-weight: 800;
+      color: #2563eb;
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+    .summary-stat-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: #64748b;
+    }
+    .footer {
+      margin-top: 32px;
+      padding-top: 12px;
+      border-top: 1px solid #e2e8f0;
+      font-size: 11px;
+      color: #94a3b8;
+      display: flex;
+      justify-content: space-between;
+    }
+    .page-break {
+      page-break-before: always;
+    }
+  </style>
+</head>
+<body>
+<div style="border:2px solid #b45309;padding:16px;margin:16px;font-weight:bold">HISTORICAL AUDIT: This report describes the supplied pre-patch backend. It is superseded by PATCH_NOTES.md and the verification results for the updated release.</div>
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="title-row">
+      <div>
+        <h1>BusBuddy Backend Audit Report</h1>
+        <p class="subtitle">Concurrency Testing, Code Quality & Security Vulnerability Assessment</p>
+      </div>
+      <div>
+        <span class="badge badge-fixed" style="font-size: 11px; padding: 4px 10px;">Audit Complete & Verified</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- METADATA -->
+  <div class="meta-box">
+    <div class="meta-item">
+      <span class="meta-label">Project</span>
+      <span class="meta-val">BusBuddy-Backend</span>
+    </div>
+    <div class="meta-item">
+      <span class="meta-label">Audit Scope</span>
+      <span class="meta-val">REST, WebSocket, Auth, Domain</span>
+    </div>
+    <div class="meta-item">
+      <span class="meta-label">Date</span>
+      <span class="meta-val">October 2026</span>
+    </div>
+    <div class="meta-item">
+      <span class="meta-label">Test Suite Pass</span>
+      <span class="meta-val" style="color: #059669;">82 / 82 (100%)</span>
+    </div>
+  </div>
+
+  <!-- STATS -->
+  <div class="summary-grid">
+    <div class="summary-stat">
+      <div class="summary-stat-num" style="color: #e11d48;">3</div>
+      <div class="summary-stat-label">Security Flaws Resolved</div>
+    </div>
+    <div class="summary-stat">
+      <div class="summary-stat-num" style="color: #d97706;">3</div>
+      <div class="summary-stat-label">Race Conditions Fixed</div>
+    </div>
+    <div class="summary-stat">
+      <div class="summary-stat-num" style="color: #2563eb;">4</div>
+      <div class="summary-stat-label">Code Quality Hardened</div>
+    </div>
+    <div class="summary-stat">
+      <div class="summary-stat-num" style="color: #059669;">26</div>
+      <div class="summary-stat-label">New Automated Tests</div>
+    </div>
+  </div>
+
+  <!-- SECTION 1: EXECUTIVE SUMMARY -->
+  <h2>1. Executive Summary</h2>
+  <p>
+    An in-depth code quality, concurrency, and security audit was performed on the authoritative BusBuddy API backend.
+    The objective was to identify edge cases, race conditions, vulnerabilities, and code deficiencies across HTTP endpoints,
+    real-time WebSocket feeds, database interactions, and authentication tokens.
+  </p>
+  <p>
+    The assessment identified <strong>10 actionable findings</strong>:
+    3 critical/medium security flaws (timing attack on JWT verification, algorithm confusion, and lack of WebSocket origin validation),
+    3 concurrency race conditions (trip start collision, concurrent student registration duplication, and in-memory unique constraint divergences),
+    and 4 code quality issues (fragile token parsing, unhandled auth errors cascading to 500, unvalidated preference coordinates, and unhandled CORS rejections).
+  </p>
+  <div class="callout callout-success">
+    <strong>Remediation Status:</strong> All 10 discovered vulnerabilities and code deficiencies have been patched in the codebase.
+    Two new dedicated test suites (<code>tests/concurrency.test.ts</code> and <code>tests/security.test.ts</code>) were created.
+    The entire test suite now passes with <strong>82/82 passing tests across 8 test suites</strong> and <strong>zero TypeScript errors</strong>.
+  </div>
+
+  <!-- SECTION 2: AUDIT MATRIX -->
+  <h2>2. Vulnerability & Issue Audit Matrix</h2>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 10%;">ID</th>
+        <th style="width: 14%;">Category</th>
+        <th style="width: 12%;">Severity</th>
+        <th style="width: 48%;">Description</th>
+        <th style="width: 16%;">Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>SEC-01</strong></td>
+        <td>Security</td>
+        <td><span class="badge badge-high">High</span></td>
+        <td>JWT signature verification used non-constant time string equality (timing attack vector).</td>
+        <td><span class="badge badge-fixed">Remediated</span></td>
+      </tr>
+      <tr>
+        <td><strong>SEC-02</strong></td>
+        <td>Security</td>
+        <td><span class="badge badge-med">Medium</span></td>
+        <td>JWT header algorithm and type validation missing (algorithm confusion / <code>alg: none</code>).</td>
+        <td><span class="badge badge-fixed">Remediated</span></td>
+      </tr>
+      <tr>
+        <td><strong>SEC-03</strong></td>
+        <td>Security</td>
+        <td><span class="badge badge-med">Medium</span></td>
+        <td>WebSocket upgrade handler lacked Origin check against CORS policy (CSWSH risk).</td>
+        <td><span class="badge badge-fixed">Remediated</span></td>
+      </tr>
+      <tr>
+        <td><strong>CONC-01</strong></td>
+        <td>Concurrency</td>
+        <td><span class="badge badge-high">High</span></td>
+        <td>Concurrent <code>/trips/start</code> requests created duplicate active trips or unhandled 500 crashes.</td>
+        <td><span class="badge badge-fixed">Remediated</span></td>
+      </tr>
+      <tr>
+        <td><strong>CONC-02</strong></td>
+        <td>Concurrency</td>
+        <td><span class="badge badge-high">High</span></td>
+        <td>Rapid parallel <code>/auth/register</code> requests allowed duplicate accounts for identical email.</td>
+        <td><span class="badge badge-fixed">Remediated</span></td>
+      </tr>
+      <tr>
+        <td><strong>CODE-01</strong></td>
+        <td>Code Quality</td>
+        <td><span class="badge badge-med">Medium</span></td>
+        <td>Non-AppError authentication exceptions cascaded as 500 Internal Server Errors instead of 401.</td>
+        <td><span class="badge badge-fixed">Remediated</span></td>
+      </tr>
+      <tr>
+        <td><strong>CODE-02</strong></td>
+        <td>Code Quality</td>
+        <td><span class="badge badge-low">Low</span></td>
+        <td>Disallowed CORS origin requests generated unhandled 500 crashes instead of 403 Forbidden.</td>
+        <td><span class="badge badge-fixed">Remediated</span></td>
+      </tr>
+      <tr>
+        <td><strong>CODE-03</strong></td>
+        <td>Input Sanitization</td>
+        <td><span class="badge badge-med">Medium</span></td>
+        <td>Student preferences endpoint accepted unvalidated custom coordinates and bus IDs.</td>
+        <td><span class="badge badge-fixed">Remediated</span></td>
+      </tr>
+      <tr>
+        <td><strong>CODE-04</strong></td>
+        <td>Code Quality</td>
+        <td><span class="badge badge-low">Low</span></td>
+        <td>Bearer token extraction split strictly on single space, failing on variable whitespace.</td>
+        <td><span class="badge badge-fixed">Remediated</span></td>
+      </tr>
+      <tr>
+        <td><strong>CONC-03</strong></td>
+        <td>Concurrency Parity</td>
+        <td><span class="badge badge-med">Medium</span></td>
+        <td>In-Memory repositories lacked database unique constraints on active trips and user emails.</td>
+        <td><span class="badge badge-fixed">Remediated</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="page-break"></div>
+
+  <!-- SECTION 3: TECHNICAL DETAILS & FIXES -->
+  <h2>3. Technical Deep-Dive & Remediations Applied</h2>
+
+  <!-- SEC-01 -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">SEC-01: JWT Constant-Time Signature Comparison</span>
+      <div>
+        <span class="badge badge-high">High</span>
+        <span class="badge badge-fixed">Fixed</span>
+      </div>
+    </div>
+    <p>
+      <strong>Root Cause:</strong> In <code>src/auth/native/tokens.ts</code>, JWT signature validation used <code>signature !== expectedSignature</code>.
+      In JavaScript engines (V8), string equality terminates evaluation on the first non-matching byte, introducing slight microsecond timing variations
+      that allow attackers to iteratively reconstruct signatures byte-by-byte.
+    </p>
+    <p><strong>Implemented Fix:</strong> Transitioned to <code>crypto.timingSafeEqual</code> over matching buffer lengths:</p>
+    <div class="code-box">
+const sigBuf = Buffer.from(signature);
+const expBuf = Buffer.from(expectedSignature);
+if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
+  throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
+}
+    </div>
+  </div>
+
+  <!-- SEC-02 -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">SEC-02: JWT Header Algorithm & Type Enforcement</span>
+      <div>
+        <span class="badge badge-med">Medium</span>
+        <span class="badge badge-fixed">Fixed</span>
+      </div>
+    </div>
+    <p>
+      <strong>Root Cause:</strong> <code>verifyAccessToken</code> decoded payload claims without inspecting header claims,
+      exposing the service to potential algorithm substitution (e.g. <code>alg: "none"</code> or mismatched HMAC variants).
+    </p>
+    <p><strong>Implemented Fix:</strong> Decode and enforce header assertions:</p>
+    <div class="code-box">
+let header: { alg?: string; typ?: string };
+try {
+  header = JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf8'));
+} catch {
+  throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
+}
+if (header.alg !== 'HS256' || header.typ !== 'JWT') {
+  throw new AppError(401, 'AUTH_INVALID', 'Authentication token is invalid or expired.');
+}
+    </div>
+  </div>
+
+  <!-- CONC-01 -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">CONC-01: Trip Double-Start Race Condition & Idempotency</span>
+      <div>
+        <span class="badge badge-high">High</span>
+        <span class="badge badge-fixed">Fixed</span>
+      </div>
+    </div>
+    <p>
+      <strong>Root Cause:</strong> Rapid consecutive requests to <code>/api/v1/trips/start</code> (e.g. fast double-click or parallel network retries)
+      both queried <code>findActiveByBusId</code> before either completed <code>trips.create</code>. In PostgreSQL, this produced an unhandled <code>23505</code>
+      unique constraint crash (HTTP 500); in the in-memory repository, it generated two concurrent active trips.
+    </p>
+    <p><strong>Implemented Fix:</strong> Introduced a promise-chained per-bus mutex in <code>TripService</code>. Operations for the same bus are serialized,
+    returning the existing trip idempotently for identical drivers, and returning HTTP 409 <code>BUS_ALREADY_ACTIVE</code> for competing drivers:</p>
+    <div class="code-box">
+class TripService {
+  private readonly pendingTripOps = new Map&lt;string, Promise&lt;unknown&gt;&gt;();
+
+  private serialize&lt;T&gt;(busId: string, work: () => Promise&lt;T&gt;): Promise&lt;T&gt; {
+    const previous = this.pendingTripOps.get(busId) ?? Promise.resolve();
+    const next = previous.catch(() => {}).then(work);
+    this.pendingTripOps.set(busId, next);
+    return next.finally(() => {
+      if (this.pendingTripOps.get(busId) === next) this.pendingTripOps.delete(busId);
+    });
+  }
+  // Wrapped startForDriver and stopForDriver in this.serialize(busId, ...)
+}
+    </div>
+  </div>
+
+  <!-- CONC-02 -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">CONC-02: Concurrent Student Registration Mutex</span>
+      <div>
+        <span class="badge badge-high">High</span>
+        <span class="badge badge-fixed">Fixed</span>
+      </div>
+    </div>
+    <p>
+      <strong>Root Cause:</strong> Simultaneous registration attempts with the same whitelisted email bypassed <code>findByEmail</code> concurrently,
+      generating duplicate accounts in memory or database conflicts.
+    </p>
+    <p><strong>Implemented Fix:</strong> Added <code>serializeRegistration(email, work)</code> mutex queue in <code>NativeAuthService</code> and enforced
+    email uniqueness in <code>InMemoryUserRepository.create</code>, guaranteeing exactly 1 success (201) and 409 <code>EMAIL_ALREADY_REGISTERED</code> on races.</p>
+  </div>
+
+  <!-- SEC-03 -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">SEC-03: Cross-Site WebSocket Hijacking (CSWSH) Origin Guard</span>
+      <div>
+        <span class="badge badge-med">Medium</span>
+        <span class="badge badge-fixed">Fixed</span>
+      </div>
+    </div>
+    <p>
+      <strong>Root Cause:</strong> The WebSocket server on <code>/ws</code> accepted incoming connections without validating the browser's <code>Origin</code> header,
+      allowing arbitrary malicious web origins to open connections.
+    </p>
+    <p><strong>Implemented Fix:</strong> Added Origin validation in <code>wss.on('connection')</code> matching <code>env.corsOrigins</code>:</p>
+    <div class="code-box">
+const origin = request.headers.origin;
+if (origin && !env.corsOrigins.includes(origin)) {
+  logger.warn('WebSocket connection rejected by CORS/Origin policy', { origin });
+  socket.close(1008, 'Origin not allowed');
+  return;
+}
+    </div>
+  </div>
+
+  <!-- CODE-01 & CODE-02 -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">CODE-01 & CODE-02: Error Classification & Clean CORS Rejection</span>
+      <div>
+        <span class="badge badge-med">Medium</span>
+        <span class="badge badge-fixed">Fixed</span>
+      </div>
+    </div>
+    <p>
+      <strong>Root Cause:</strong> Standard errors thrown in auth verifiers and CORS rejections in Express passed directly to <code>errorHandler</code>,
+      which fell through to HTTP 500 Internal Server Error.
+    </p>
+    <p><strong>Implemented Fix:</strong> <code>requireAuth</code> now maps generic verifier errors to HTTP 401 <code>AUTH_INVALID</code>,
+    and <code>errorHandler</code> explicitly catches CORS errors to respond with HTTP 403 <code>CORS_FORBIDDEN</code>.</p>
+  </div>
+
+  <div class="page-break"></div>
+
+  <!-- SECTION 4: STRATEGIC RECOMMENDATIONS -->
+  <h2>4. Strategic Architectural Recommendations & Action Plan</h2>
+
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Recommendation 1: Rate Limiting & DoS Shielding (High Priority)</span>
+      <span class="badge badge-rec">Suggested</span>
+    </div>
+    <p>
+      <strong>Context:</strong> Endpoints like <code>/api/v1/auth/login</code>, <code>/api/v1/auth/register</code>, and <code>/api/v1/drivers/me/location</code>
+      currently accept unlimited consecutive requests. A malicious actor could launch brute-force password dictionary attacks or flood GPS storage.
+    </p>
+    <p><strong>Actionable Change:</strong> Integrate <code>express-rate-limit</code> middleware configured with tier-specific limits:</p>
+    <ul>
+      <li><strong>Authentication Tier:</strong> Max 10 attempts per minute per IP address.</li>
+      <li><strong>Driver Telemetry Tier:</strong> Max 60 location pushes per minute per authenticated driver.</li>
+      <li><strong>General API Tier:</strong> Max 300 requests per minute per IP address.</li>
+    </ul>
+    <div class="code-box">
+import rateLimit from 'express-rate-limit';
+
+export const authLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  message: { error: { code: 'RATE_LIMIT_EXCEEDED', message: 'Too many login attempts. Please retry in 1 minute.' } },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Recommendation 2: Password Change Lifecycle & Session Revocation (Medium Priority)</span>
+      <span class="badge badge-rec">Suggested</span>
+    </div>
+    <p>
+      <strong>Context:</strong> In <code>PasswordService.changePassword</code>, users are currently only prompted for the new password.
+      There is no validation of the user's <code>currentPassword</code>, and existing sessions in <code>auth_sessions</code> are not invalidated upon password update.
+    </p>
+    <p><strong>Actionable Change:</strong></p>
+    <ol>
+      <li>Require <code>currentPassword</code> in <code>/api/v1/auth/change-password</code> payload and verify using <code>verifyPassword</code>.</li>
+      <li>On successful password reset, revoke all active sessions for that user (<code>UPDATE auth_sessions SET revoked_at = now() WHERE user_id = $1</code>).</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Recommendation 3: Multi-Instance Distributed Locking (Scalability)</span>
+      <span class="badge badge-rec">Suggested</span>
+    </div>
+    <p>
+      <strong>Context:</strong> The in-memory mutex queues (<code>this.serialize(busId, ...)</code>) reliably solve race conditions within a single Node.js process.
+      When BusBuddy scales horizontally across multiple container instances (e.g. Kubernetes, AWS ECS), concurrent requests hitting separate nodes could still race.
+    </p>
+    <p><strong>Actionable Change:</strong></p>
+    <ul>
+      <li>Use Redis-backed distributed locking (e.g., <code>redlock</code>) with an automatic lease timeout for GPS and trip operations.</li>
+      <li>Alternatively, utilize PostgreSQL transaction advisory locks: <code>SELECT pg_try_advisory_xact_lock(hashtext('trip:' || $1))</code>.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Recommendation 4: HTTP Security Headers via Helmet (Low Effort, High Reward)</span>
+      <span class="badge badge-rec">Suggested</span>
+    </div>
+    <p>
+      <strong>Context:</strong> While <code>x-powered-by</code> is disabled, adding modern defense-in-depth headers ensures security compliance with OWASP Top 10.
+    </p>
+    <p><strong>Actionable Change:</strong> Add <code>helmet</code> to Express middleware stack:</p>
+    <div class="code-box">
+import helmet from 'helmet';
+app.use(helmet({ contentSecurityPolicy: false })); // Keeps API flexibility while enforcing HSTS and nosniff
+    </div>
+  </div>
+
+  <!-- SECTION 5: VERIFICATION SUMMARY -->
+  <h2>5. Test Suite Verification Results</h2>
+  <p>
+    The comprehensive verification suite ran with <strong>100% pass rate</strong> across all 8 test suites:
+  </p>
+  <table>
+    <thead>
+      <tr>
+        <th>Test Suite</th>
+        <th>Tests</th>
+        <th>Status</th>
+        <th>Coverage Domain</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>tests/concurrency.test.ts</code></td>
+        <td>6</td>
+        <td><span class="badge badge-fixed">Passed</span></td>
+        <td>Trip collision, GPS monotonic serialization, parallel registration, session refresh races, WS stress</td>
+      </tr>
+      <tr>
+        <td><code>tests/security.test.ts</code></td>
+        <td>20</td>
+        <td><span class="badge badge-fixed">Passed</span></td>
+        <td>JWT timing attack, alg confusion, RBAC, IDOR, input boundaries, CSWSH, DoS backpressure</td>
+      </tr>
+      <tr>
+        <td><code>tests/http.test.ts</code></td>
+        <td>15</td>
+        <td><span class="badge badge-fixed">Passed</span></td>
+        <td>REST API contracts, driver assignments, schedule windows, admin endpoints</td>
+      </tr>
+      <tr>
+        <td><code>tests/websocket.test.ts</code></td>
+        <td>14</td>
+        <td><span class="badge badge-fixed">Passed</span></td>
+        <td>Realtime live state broadcasts, connection lifecycle, protocol envelopes</td>
+      </tr>
+      <tr>
+        <td><code>tests/trackingLifecycle.test.ts</code></td>
+        <td>7</td>
+        <td><span class="badge badge-fixed">Passed</span></td>
+        <td>Driver shift window tracking, status sweeps, coordinate visibility</td>
+      </tr>
+      <tr>
+        <td><code>tests/nativeAuth.test.ts</code></td>
+        <td>7</td>
+        <td><span class="badge badge-fixed">Passed</span></td>
+        <td>Student registration, whitelist check, cookie sessions, password hashes</td>
+      </tr>
+      <tr>
+        <td><code>tests/webPush.test.ts</code></td>
+        <td>7</td>
+        <td><span class="badge badge-fixed">Passed</span></td>
+        <td>Web push subscription parsing, VAPID delivery, outbox lease mechanics</td>
+      </tr>
+      <tr>
+        <td><code>tests/webPushDatabase.test.ts</code></td>
+        <td>6</td>
+        <td><span class="badge badge-fixed">Passed</span></td>
+        <td>Push subscription database persistence, foreign keys, TTL expiration</td>
+      </tr>
+      <tr style="font-weight: 700; background-color: #f1f5f9;">
+        <td>TOTAL</td>
+        <td>82</td>
+        <td><span class="badge badge-fixed">82 / 82 Passed</span></td>
+        <td>Full Codebase Regression & Hardening Verification</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- FOOTER -->
+  <div class="footer">
+    <span>BusBuddy Engineering Security & Concurrency Audit</span>
+    <span>Generated: October 2026 | Antigravity AI</span>
+  </div>
+
+</body>
+</html>
