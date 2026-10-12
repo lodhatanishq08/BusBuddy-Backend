@@ -35,7 +35,10 @@ const repositories = createPostgresRepositories(pool);
 const auth = createNativeAuthService(repositories);
 
 beforeAll(async () => {
-  for (const file of (await readdir('migrations')).filter(f => f.endsWith('.sql')).sort()) await db.exec(await readFile(`migrations/${file}`, 'utf8'));
+  for (const file of (await readdir('migrations')).filter(f => f.endsWith('.sql')).sort()) {
+    if (file === '008_student_usernames.sql') await db.exec("INSERT INTO users(user_id,email,role) VALUES ('legacy','legacy@example.test','STUDENT')");
+    await db.exec(await readFile(`migrations/${file}`, 'utf8'));
+  }
   await db.exec(`
     INSERT INTO users(user_id,email,role) VALUES ('admin','admin@example.test','SUPER_ADMIN'), ('driver_user','driver@example.test','DRIVER');
     INSERT INTO routes(route_id,name) VALUES ('route','Test route');
@@ -47,13 +50,22 @@ beforeAll(async () => {
 }, 30000);
 afterAll(async () => { await db.close(); });
 
+it('preserves legacy accounts and enforces username uniqueness and real login identities in PostgreSQL', async () => {
+  expect(await repositories.users.findByEmail('legacy@example.test')).toMatchObject({ userId: 'legacy', username: null, email: 'legacy@example.test' });
+  const input = { userId: 'unique-test', username: 'unique-test', email: null, role: 'STUDENT' as const };
+  expect(await repositories.users.create(input)).toMatchObject({ username: 'unique-test', email: null });
+  await expect(repositories.users.create({ ...input, userId: 'unique-conflict', username: 'UNIQUE-TEST' })).rejects.toHaveProperty('code', '23505');
+  await expect(repositories.users.create({ userId: 'no-identity', email: null, role: 'STUDENT' })).rejects.toHaveProperty('code', '23514');
+  await expect(repositories.users.create({ ...input, userId: 'admin-no-email', username: 'admin-no-email', role: 'SUPER_ADMIN' })).rejects.toHaveProperty('code', '23514');
+  await expect(repositories.users.create({ ...input, userId: 'invalid-username', username: 'not valid' })).rejects.toHaveProperty('code', '23514');
+});
+
 it('rolls back every registration record when the final session write fails', async () => {
-  const email = 'rollback@example.test';
-  await repositories.studentWhitelist.upsertMany([email], 'admin');
-  const input = { email, password: 'valid-password', name: 'Rollback', busId: 'bus_9', routeId: 'route', customPin: { lat: 24, lng: 73 } };
+  const username = 'rollback';
+  const input = { username, password: 'valid-password', name: 'Rollback', busId: 'bus_9', routeId: 'route', customPin: { lat: 24, lng: 73 } };
   failSql = /INSERT INTO auth_sessions/;
   await expect(auth.registerStudent(input)).rejects.toThrow('Injected persistence failure');
-  expect(await repositories.users.findByEmail(email)).toBeNull();
+  expect(await repositories.users.findByUsername(username)).toBeNull();
   expect((await pool.query('SELECT * FROM students')).rows).toHaveLength(0);
   expect((await pool.query('SELECT * FROM auth_credentials')).rows).toHaveLength(0);
   expect((await pool.query('SELECT * FROM student_preferences')).rows).toHaveLength(0);
@@ -62,13 +74,12 @@ it('rolls back every registration record when the final session write fails', as
 });
 
 it('coordinates registration through independent service instances', async () => {
-  const email = 'concurrent-db@example.test';
-  await repositories.studentWhitelist.upsertMany([email], 'admin');
+  const username = 'concurrent-db';
   const attempts = [auth, createNativeAuthService(createPostgresRepositories(pool))];
-  const results = await Promise.allSettled(attempts.map(service => service.registerStudent({email, password: 'valid-password', name: 'Concurrent'})));
+  const results = await Promise.allSettled(attempts.map(service => service.registerStudent({username, password: 'valid-password', name: 'Concurrent'})));
   expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
   const rejected = results.find(result => result.status === 'rejected') as PromiseRejectedResult;
-  expect(rejected.reason.code).toBe('EMAIL_ALREADY_REGISTERED');
+  expect(rejected.reason.code).toBe('USERNAME_ALREADY_REGISTERED');
   expect(statements.some(sql => sql.includes('backend_operation_locks') && sql.includes('FOR UPDATE'))).toBe(true);
 });
 
@@ -105,14 +116,13 @@ it('rolls back GPS writes and publishes no event when a dependent write fails', 
 });
 
 it('rolls back password/session changes together if account update fails', async () => {
-  const email = 'password-db@example.test';
-  await repositories.studentWhitelist.upsertMany([email], 'admin');
-  const registered = await auth.registerStudent({email,password:'old-password',name:'Password'});
+  const username = 'password-db';
+  const registered = await auth.registerStudent({username,password:'old-password',name:'Password'});
   const services = createDomainServices(repositories);
   failSql = /UPDATE users/;
   await expect(services.passwords.changePassword(registered.user.userId,{password:'new-password',currentPassword:'old-password'})).rejects.toThrow();
   await expect(auth.getPrincipal(registered.tokens.accessToken)).resolves.toHaveProperty('subjectId',registered.user.userId);
-  await expect(auth.login({email,password:'old-password'})).resolves.toHaveProperty('user.email',email);
+  await expect(auth.login({username,password:'old-password'})).resolves.toHaveProperty('user.username',username);
   await services.passwords.changePassword(registered.user.userId,{password:'new-password',currentPassword:'old-password'});
   await expect(auth.getPrincipal(registered.tokens.accessToken)).rejects.toHaveProperty('code','AUTH_INVALID');
   await expect(auth.refresh(registered.tokens.refreshToken)).rejects.toHaveProperty('code','AUTH_INVALID');
@@ -132,15 +142,14 @@ it('rolls back administrator-created accounts and revokes sessions on admin rese
   failSql = /INSERT INTO drivers/;
   await expect(services.drivers.create({email:'driver-failure@example.test',password:'valid-password',name:'Driver'})).rejects.toThrow();
   expect(await repositories.users.findByEmail('driver-failure@example.test')).toBeNull();
-  const email='reset-admin@example.test';
-  await repositories.studentWhitelist.upsertMany([email],'admin');
-  const registered=await auth.registerStudent({email,password:'old-password',name:'Reset'});
+  const username='reset-admin';
+  const registered=await auth.registerStudent({username,password:'old-password',name:'Reset'});
   await services.admin.resetUserPassword(registered.user.userId,{password:'temporary-password'});
   await expect(auth.getPrincipal(registered.tokens.accessToken)).rejects.toHaveProperty('code','AUTH_INVALID');
-  const reset=await auth.login({email,password:'temporary-password'});
+  const reset=await auth.login({username,password:'temporary-password'});
   expect(reset.user.mustChangePassword).toBe(true);
   await services.passwords.changePassword(registered.user.userId,{password:'chosen-password',currentPassword:'temporary-password'});
-  await expect(auth.login({email,password:'chosen-password'})).resolves.toHaveProperty('user.mustChangePassword',false);
+  await expect(auth.login({username,password:'chosen-password'})).resolves.toHaveProperty('user.mustChangePassword',false);
 });
 
 it('keeps the previous preset, driver assignments, and schedules when activation fails midway', async () => {

@@ -7,7 +7,7 @@ interface AccessTokenPayload {
   sub: string;
   role: UserRole;
   sid: string;
-  email: string;
+  email: string | null;
   iat: number;
   exp: number;
   iss: 'busbuddy';
@@ -30,7 +30,7 @@ function sign(value: string): string {
   return createHmac('sha256', requireJwtSecret()).update(value).digest('base64url');
 }
 
-export function createAccessToken(input: { userId: string; role: UserRole; email: string; sessionId: string }): string {
+export function createAccessToken(input: { userId: string; role: UserRole; email: string | null; sessionId: string }): string {
   const nowSeconds = Math.floor(Date.now() / 1000);
   const payload: AccessTokenPayload = {
     sub: input.userId,
@@ -81,7 +81,7 @@ export function verifyAccessToken(token: string): AccessTokenPayload {
 
   if (!payload || typeof payload !== 'object' || payload.iss !== 'busbuddy' ||
       typeof payload.sub !== 'string' || !payload.sub || typeof payload.sid !== 'string' || !payload.sid ||
-      typeof payload.email !== 'string' || !payload.email ||
+      !(typeof payload.email === 'string' && payload.email || payload.email === null && payload.role === 'STUDENT') ||
       !['STUDENT', 'DRIVER', 'ADMIN', 'SUPER_ADMIN', 'SUB_ADMIN'].includes(payload.role) ||
       !Number.isFinite(payload.exp) || !Number.isInteger(payload.exp) ||
       !Number.isFinite(payload.iat) || !Number.isInteger(payload.iat)) {

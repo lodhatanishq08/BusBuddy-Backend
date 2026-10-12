@@ -1,10 +1,18 @@
-> **Updated release:** Read [PATCH_NOTES.md](PATCH_NOTES.md) before deployment. Migration 007 is required; password changes now require `currentPassword` and a new login afterward. Environment configuration is left to you.
+> **Updated release:** Apply all pending migrations through `008_student_usernames` with `npm run db:migrate` before deploying this backend. Read [PATCH_NOTES.md](PATCH_NOTES.md) for earlier release requirements. Password changes require `currentPassword` and a new login afterward. Environment configuration is left to you.
 
 # BusBuddy Backend
 
 IMPLEMENTED — BusBuddy-native PostgreSQL backend with REST auth and WebSocket realtime.
 
 This backend is the single API and realtime service for the Driver Android app and Student PWA. Authentication uses BusBuddy-native JWT access tokens and refresh cookies. Persistent production data uses PostgreSQL.
+
+## Student Self-Registration
+
+Students register through public `POST /api/v1/auth/register` with `{ username, password }`; no email or whitelist approval is required. Usernames are case-insensitive, 3-32 letters/digits/dots/underscores/hyphens, starting with a letter/digit. The server generates internal IDs, assigns only STUDENT and stores a salted scrypt password hash. New student email fields are null, not fabricated addresses.
+
+Student login sends `{ username, password }`; the username field also accepts a legacy student's email. Admin and Driver email/password login is unchanged. The retired Admin student-creation endpoint returns 410. Super Admins can still manage, ban, delete and reset student accounts; resets force a password change. Whitelist records/APIs remain for compatibility but no longer gate registration.
+
+This is public signup, not verified college enrollment. Without email/phone recovery, forgotten passwords require a Super Admin reset after identity verification. Use HTTPS for real credentials. No new environment variables or Android rebuild are required for this feature.
 
 ## Stack
 

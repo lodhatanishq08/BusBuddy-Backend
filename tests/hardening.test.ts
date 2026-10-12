@@ -16,13 +16,12 @@ describe('Backend hardening regressions', () => {
   it('validates all registration fields before creating a user', async () => {
     const repositories = createInMemoryRepositories();
     const app = createApp({ repositories });
-    const email = 'atomic@example.test';
-    await repositories.studentWhitelist.upsertMany([email], 'admin');
-    const payload = { email, password: 'valid-password', name: 'Atomic student' };
+    const username = 'atomic';
+    const payload = { username, password: 'valid-password', name: 'Atomic student' };
     await request(app).post('/api/v1/auth/register').send({ ...payload, customPin: { lat: 100, lng: 0 } }).expect(400);
-    expect(await repositories.users.findByEmail(email)).toBeNull();
+    expect(await repositories.users.findByUsername(username)).toBeNull();
     await request(app).post('/api/v1/auth/register').send({ ...payload, busId: 'bus_999' }).expect(404);
-    expect(await repositories.users.findByEmail(email)).toBeNull();
+    expect(await repositories.users.findByUsername(username)).toBeNull();
     await request(app).post('/api/v1/auth/register').send(payload).expect(201);
   });
 
@@ -47,10 +46,9 @@ describe('Backend hardening regressions', () => {
   it('checks current password, revokes access/refresh sessions, and permits login with the new password', async () => {
     const repositories = createInMemoryRepositories();
     const app = createApp({ repositories });
-    const email = 'password@example.test';
-    await repositories.studentWhitelist.upsertMany([email], 'admin');
-    const registered = await request(app).post('/api/v1/auth/register').send({ email, password: 'old-password', name: 'Password' }).expect(201);
-    const login = await request(app).post('/api/v1/auth/login').send({ email, password: 'old-password' }).expect(200);
+    const username = 'password-test';
+    const registered = await request(app).post('/api/v1/auth/register').send({ username, password: 'old-password', name: 'Password' }).expect(201);
+    const login = await request(app).post('/api/v1/auth/login').send({ username, password: 'old-password' }).expect(200);
     const auth = `Bearer ${registered.body.data.accessToken}`;
     await request(app).post('/api/v1/auth/change-password').set('Authorization', auth).send({ password: 'new-password' }).expect(400);
     await request(app).post('/api/v1/auth/change-password').set('Authorization', auth).send({ password: 'new-password', currentPassword: 'wrong-password' }).expect(401);
@@ -60,8 +58,8 @@ describe('Backend hardening regressions', () => {
       await request(app).get('/api/v1/auth/session').set('Authorization', `Bearer ${response.body.data.accessToken}`).expect(401);
       await request(app).post('/api/v1/auth/refresh').set('Cookie', response.headers['set-cookie']).send({}).expect(401);
     }
-    await request(app).post('/api/v1/auth/login').send({ email, password: 'old-password' }).expect(401);
-    await request(app).post('/api/v1/auth/login').send({ email, password: 'new-password' }).expect(200);
+    await request(app).post('/api/v1/auth/login').send({ username, password: 'old-password' }).expect(401);
+    await request(app).post('/api/v1/auth/login').send({ username, password: 'new-password' }).expect(200);
   });
 
   it('checks expiry and header algorithms on correctly signed tokens', () => {

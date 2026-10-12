@@ -196,17 +196,16 @@ describe('Concurrency Testing Suite', () => {
   });
 
   describe('Student Registration Concurrency', () => {
-    it('prevents duplicate student registration when multiple concurrent requests use the same email', async () => {
+    it('prevents duplicate student registration when multiple concurrent requests use the same username', async () => {
       const { app, repositories } = createConcurrencyApp();
-      const email = 'concurrency.student@example.edu';
-      await repositories.studentWhitelist.upsertMany([email], 'user_admin_test');
+      const username = 'concurrency.student';
 
-      // 5 concurrent registration attempts for the same email
+      // 5 concurrent registration attempts for the same username
       const attempts = Array.from({ length: 5 }, (_, i) =>
         request(app)
           .post('/api/v1/auth/register')
           .send({
-            email,
+            username,
             password: 'strong-password-123',
             name: `Student Concurrent ${i}`,
             busId: 'bus_9',
@@ -220,15 +219,15 @@ describe('Concurrency Testing Suite', () => {
       const createdCount = statuses.filter((s) => s === 201).length;
       expect(createdCount).toBe(1);
 
-      // The rest must be rejected with 409 Conflict (EMAIL_ALREADY_REGISTERED)
+      // The rest must be rejected with 409 Conflict (USERNAME_ALREADY_REGISTERED)
       const conflictCount = statuses.filter((s) => s === 409).length;
       expect(conflictCount).toBe(4);
 
-      // Exactly one user should exist with that email
-      const user = await repositories.users.findByEmail(email);
+      // Exactly one user should exist with that username
+      const user = await repositories.users.findByUsername(username);
       expect(user).not.toBeNull();
       const allUsers = await repositories.users.list();
-      const matchingUsers = allUsers.filter((u) => u.email.toLowerCase() === email);
+      const matchingUsers = allUsers.filter((u) => u.username === username);
       expect(matchingUsers).toHaveLength(1);
     });
   });
@@ -236,12 +235,11 @@ describe('Concurrency Testing Suite', () => {
   describe('Session Refresh Concurrency', () => {
     it('allows concurrent refresh requests on the same session without revoking or corrupting the session', async () => {
       const { app, repositories } = createConcurrencyApp();
-      const email = 'refresh.concurrent@example.edu';
-      await repositories.studentWhitelist.upsertMany([email], 'user_admin_test');
+      const username = 'refresh.concurrent';
 
       const registerRes = await request(app)
         .post('/api/v1/auth/register')
-        .send({ email, password: 'password-12345', name: 'Refresh Student' })
+        .send({ username, password: 'password-12345', name: 'Refresh Student' })
         .expect(201);
 
       const refreshCookie = registerRes.headers['set-cookie'];
@@ -267,7 +265,7 @@ describe('Concurrency Testing Suite', () => {
           .get('/api/v1/students/me')
           .set('Authorization', `Bearer ${token}`)
           .expect(200);
-        expect(profileRes.body.data.email).toBe(email);
+        expect(profileRes.body.data.email).toBeNull();
       }
     });
   });

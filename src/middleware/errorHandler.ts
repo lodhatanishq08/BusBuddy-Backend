@@ -17,8 +17,9 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   if (databaseError?.code === '23505') {
     const constraint = databaseError.constraint;
     const code = constraint === 'trips_one_active_bus' ? 'BUS_ALREADY_ACTIVE'
+      : constraint === 'users_username_lower_unique' ? 'USERNAME_ALREADY_REGISTERED'
       : constraint === 'users_email_key' || constraint === 'users_email_lower_unique' ? 'EMAIL_ALREADY_REGISTERED' : 'CONFLICT';
-    res.status(409).json({ error: { code, message: code === 'EMAIL_ALREADY_REGISTERED' ? 'Email is already registered.' : 'Resource already exists or conflicts with an active operation.' } });
+    res.status(409).json({ error: { code, message: code === 'USERNAME_ALREADY_REGISTERED' ? 'This username is taken. Choose another one.' : code === 'EMAIL_ALREADY_REGISTERED' ? 'Email is already registered.' : 'Resource already exists or conflicts with an active operation.' } });
     return;
   }
   if (databaseError?.code === '23503') {

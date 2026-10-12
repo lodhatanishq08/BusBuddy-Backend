@@ -325,13 +325,12 @@ describe('Security & Vulnerability Testing Suite', () => {
     });
 
     it('rejects password below minimum length (8 characters)', async () => {
-      const { app, repositories } = createSecurityTestApp();
-      await repositories.studentWhitelist.upsertMany(['shortpw@example.edu'], 'user_admin_test');
+      const { app } = createSecurityTestApp();
 
       const res = await request(app)
         .post('/api/v1/auth/register')
         .send({
-          email: 'shortpw@example.edu',
+          username: 'shortpw',
           password: 'short',
           name: 'Short Password Student',
         });
@@ -339,26 +338,28 @@ describe('Security & Vulnerability Testing Suite', () => {
       expect(res.body.error.code).toBe('INVALID_PASSWORD');
     });
 
-    it('rejects malformed email format during registration', async () => {
+    it('rejects malformed usernames during registration', async () => {
       const { app } = createSecurityTestApp();
 
-      const invalidEmails = [
-        'notanemail',
+      const invalidUsernames = [
+        'ab',
         '@missinguser.com',
-        'spaces in@email.com',
-        'test@.com',
+        'spaces in name',
+        'test@example.com',
+        '.leading-dot',
+        'a'.repeat(33),
       ];
 
-      for (const email of invalidEmails) {
+      for (const username of invalidUsernames) {
         const res = await request(app)
           .post('/api/v1/auth/register')
           .send({
-            email,
+            username,
             password: 'strong-password-123',
             name: 'Invalid Email Student',
           });
         expect(res.status).toBe(400);
-        expect(res.body.error.code).toBe('INVALID_EMAIL');
+        expect(res.body.error.code).toBe('INVALID_USERNAME');
       }
     });
   });

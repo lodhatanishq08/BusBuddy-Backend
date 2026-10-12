@@ -114,9 +114,11 @@ export interface UserRepository {
   list(filter?: { role?: UserRole }): Promise<User[]>;
   findById(userId: string): Promise<User | null>;
   findByEmail(email: string): Promise<User | null>;
+  findByUsername(username: string): Promise<User | null>;
   create(input: {
     userId: string;
-    email: string;
+    email: string | null;
+    username?: string | null;
     role: UserRole;
     mustChangePassword?: boolean;
   }): Promise<User>;

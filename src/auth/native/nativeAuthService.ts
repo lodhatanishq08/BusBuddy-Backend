@@ -42,11 +42,10 @@ export interface AuthResult {
   tokens: AuthTokenPair;
 }
 
-function normalizeEmail(email: unknown): string {
-  if (typeof email !== 'string') throw badRequest('INVALID_EMAIL', 'A valid email is required.');
-  const normalized = email.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
-    throw badRequest('INVALID_EMAIL', 'A valid email is required.');
+function normalizeUsername(username: unknown): string {
+  const normalized = typeof username === 'string' ? username.trim().toLowerCase() : '';
+  if (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(normalized)) {
+    throw badRequest('INVALID_USERNAME', 'Use 3-32 letters or numbers, with dots, underscores or hyphens. Start with a letter or number.');
   }
   return normalized;
 }
@@ -67,12 +66,12 @@ function parseOptionalString(value: unknown): string | null {
 export class NativeAuthService {
   private readonly pendingRegistrations = new Map<string, Promise<unknown>>();
 
-  private serializeRegistration<T>(email: string, work: () => Promise<T>): Promise<T> {
-    const previous = this.pendingRegistrations.get(email) ?? Promise.resolve();
+  private serializeRegistration<T>(username: string, work: () => Promise<T>): Promise<T> {
+    const previous = this.pendingRegistrations.get(username) ?? Promise.resolve();
     const next = previous.catch(() => {}).then(work);
-    this.pendingRegistrations.set(email, next);
+    this.pendingRegistrations.set(username, next);
     return next.finally(() => {
-      if (this.pendingRegistrations.get(email) === next) this.pendingRegistrations.delete(email);
+      if (this.pendingRegistrations.get(username) === next) this.pendingRegistrations.delete(username);
     });
   }
 
@@ -81,10 +80,9 @@ export class NativeAuthService {
   async registerStudent(rawInput: unknown): Promise<AuthResult> {
     if (!rawInput || typeof rawInput !== 'object' || Array.isArray(rawInput)) throw badRequest('INVALID_INPUT', 'Expected a JSON object.');
     const input = rawInput as Record<string, unknown>;
-    const email = normalizeEmail(input.email);
+    const username = normalizeUsername(input.username);
     const password = parsePassword(input.password);
-    const name = parseOptionalString(input.name);
-    if (!name) throw badRequest('INVALID_NAME', 'Student name is required.');
+    const name = parseOptionalString(input.name) ?? username;
     // Parse every field before the first write, including optional fields.
     const profile = {
       name,
@@ -96,19 +94,16 @@ export class NativeAuthService {
       customPin: parseCustomPin(input.customPin),
     };
     if (this.repositories.withTransaction) {
-      return this.repositories.withTransaction(`register:${email}`, (repositories) => new NativeAuthService(repositories).registerStudent(input));
+      return this.repositories.withTransaction(`register:username:${username}`, (repositories) => new NativeAuthService(repositories).registerStudent(input));
     }
-    return this.serializeRegistration(email, async () => {
-      if (!(await this.repositories.studentWhitelist.findByEmail(email))) {
-        throw new AppError(403, 'STUDENT_NOT_WHITELISTED', 'This email is not approved for student registration.');
-      }
-      if (await this.repositories.users.findByEmail(email)) {
-        throw new AppError(409, 'EMAIL_ALREADY_REGISTERED', 'Email is already registered.');
+    return this.serializeRegistration(username, async () => {
+      if (await this.repositories.users.findByUsername(username)) {
+        throw new AppError(409, 'USERNAME_ALREADY_REGISTERED', 'This username is taken. Choose another one.');
       }
       if (this.repositories.domain) await validateStudentReferences(profile, this.repositories.domain);
       const userId = `user_${randomUUID()}`;
       const credential = await hashPassword(userId, password);
-      const user = await this.repositories.users.create({ userId, email, role: 'STUDENT' });
+      const user = await this.repositories.users.create({ userId, email: null, username, role: 'STUDENT' });
       await this.repositories.credentials.upsert(credential);
       const student = await this.repositories.students.create({ ...profile, userId, studentId: `student_${randomUUID()}` });
       return { user, student, tokens: await this.createSessionTokens(user) };
@@ -117,12 +112,20 @@ export class NativeAuthService {
 
   async login(rawInput: unknown): Promise<AuthResult> {
     const input = rawInput && typeof rawInput === 'object' ? (rawInput as Record<string, unknown>) : {};
-    const email = normalizeEmail(input.email);
+    // The username field also accepts legacy student emails. Admin/Driver clients
+    // continue sending email; the authenticated role always comes from the DB.
+    const identity = input.username ?? input.email;
+    if (typeof identity !== 'string' || !identity.trim() || identity.length > 254) {
+      throw badRequest('INVALID_LOGIN', 'Enter your username or email and password.');
+    }
+    const normalized = identity.trim().toLowerCase();
     const password = typeof input.password === 'string' ? input.password : '';
-    const user = await this.repositories.users.findByEmail(email);
+    const user = normalized.includes('@')
+      ? await this.repositories.users.findByEmail(normalized)
+      : await this.repositories.users.findByUsername(normalized);
 
     if (!user || !isAccountEnabled(user)) {
-      throw new AppError(401, 'AUTH_INVALID', 'Email or password is incorrect.');
+      throw new AppError(401, 'AUTH_INVALID', 'Sign-in details are incorrect or this account is unavailable.');
     }
 
     // Serialize login session creation with password changes across processes.
@@ -132,7 +135,7 @@ export class NativeAuthService {
 
     const credential = await this.repositories.credentials.findByUserId(user.userId);
     if (!credential || !(await verifyPassword(password, credential))) {
-      throw new AppError(401, 'AUTH_INVALID', 'Email or password is incorrect.');
+      throw new AppError(401, 'AUTH_INVALID', 'Sign-in details are incorrect or this account is unavailable.');
     }
 
     const student = user.role === 'STUDENT' ? await this.repositories.students.findByUserId(user.userId) : undefined;

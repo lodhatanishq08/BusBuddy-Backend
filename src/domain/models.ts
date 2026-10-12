@@ -11,7 +11,8 @@ export type AccountStatus = 'ACTIVE' | 'SUSPENDED' | 'BANNED' | 'REVOKED';
 
 export interface User {
   userId: string;
-  email: string;
+  email: string | null;
+  username?: string | null;
   role: UserRole;
   active: boolean;
   status: AccountStatus;
@@ -43,7 +44,7 @@ export interface StudentProfile {
   studentId: string;
   userId: string;
   name: string;
-  email: string;
+  email: string | null;
   studentCode: string | null;
   busId: string | null;
   routeId: string | null;

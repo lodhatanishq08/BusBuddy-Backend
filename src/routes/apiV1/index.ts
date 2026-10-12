@@ -229,9 +229,8 @@ apiV1Router.post(
   '/admin/users/students',
   requireAuth(authVerifier),
   asyncHandler(async (req, res) => {
-    const principal = requireSuperAdminPrincipal(req.principal, res);
-    if (!principal) return;
-    res.status(201).json(dataResponse(await services.admin.createStudentUser(principal.subjectId, req.body ?? {})));
+    if (!requireSuperAdminPrincipal(req.principal, res)) return;
+    res.status(410).json({ error: { code: 'STUDENT_SELF_REGISTRATION_REQUIRED', message: 'Students now create their own account from the Student sign-in page.' } });
   }),
 );
 

@@ -237,7 +237,6 @@ class AdminService {
     private readonly stops: StopRepository,
     private readonly users: UserRepository,
     private readonly credentials: AuthCredentialRepository,
-    private readonly students: StudentRepository,
     private readonly studentWhitelist: StudentWhitelistRepository,
     private readonly sessions: AuthSessionRepository,
   ) {}
@@ -279,50 +278,6 @@ class AdminService {
     });
     await this.credentials.upsert(await hashPassword(user.userId, password));
     return user;
-  }
-
-  async createStudentUser(adminUserId: string, input: unknown) {
-    const body = parseObject(input);
-    const email = parseEmail(body.email);
-    const password = parsePassword(body.password);
-    const name = parseRequiredText(body.name, 'Student name');
-    const busId = parseOptionalText(body.busId);
-    const routeId = parseOptionalText(body.routeId) ?? 'ROUTE-CURRENT';
-    const studentCode = parseOptionalText(body.studentCode);
-    const pinnedStopId = parseOptionalText(body.pinnedStopId);
-    const stopAlias = parseOptionalText(body.stopAlias) ?? 'Home';
-    await validateStudentReferences({ busId, routeId, pinnedStopId }, { buses: this.busRepository, routes: this.routes, stops: this.stops });
-
-    if (busId) {
-      assertCanonicalBusId(busId);
-      const bus = await this.busRepository.findById(busId);
-      if (!bus) throw notFound('BUS_NOT_FOUND', 'Bus was not found.');
-    }
-
-    const existingUser = await this.users.findByEmail(email);
-    if (existingUser) throw new AppError(409, 'EMAIL_ALREADY_REGISTERED', 'Email is already registered.');
-
-    const user = await this.users.create({
-      userId: `user_student_${randomUUID()}`,
-      email,
-      role: 'STUDENT',
-      mustChangePassword: true,
-    });
-    await this.credentials.upsert(await hashPassword(user.userId, password));
-    await this.studentWhitelist.upsertMany([email], adminUserId);
-    const student = await this.students.create({
-      studentId: `student_${randomUUID()}`,
-      userId: user.userId,
-      name,
-      studentCode,
-      busId,
-      routeId,
-      pinnedStopId,
-      stopAlias,
-      customPin: null,
-    });
-
-    return { user, student };
   }
 
   async updateUserStatus(userId: string, input: unknown) {
@@ -1066,7 +1021,6 @@ function createScopedDomainServices(repositories: DomainRepositories, events: Lo
       repositories.stops,
       repositories.users,
       repositories.authCredentials,
-      repositories.students,
       repositories.studentWhitelist,
       repositories.authSessions,
     ),
@@ -1328,10 +1282,6 @@ export function createDomainServices(repositories: DomainRepositories, events: L
   services.admin.createAdminUser = async (input) => {
     const email = parseEmail(parseObject(input).email);
     return run(`register:${email}`, (scoped) => scoped.admin.createAdminUser(input));
-  };
-  services.admin.createStudentUser = async (adminId, input) => {
-    const email = parseEmail(parseObject(input).email);
-    return run(`register:${email}`, (scoped) => scoped.admin.createStudentUser(adminId, input));
   };
   services.drivers.create = async (input) => {
     const email = parseEmail(parseObject(input).email);

@@ -409,25 +409,35 @@ export class InMemoryUserRepository implements UserRepository {
 
   async findByEmail(email: string): Promise<User | null> {
     const normalizedEmail = email.toLowerCase();
-    return [...this.users.values()].find((user) => user.email.toLowerCase() === normalizedEmail) ?? null;
+    return [...this.users.values()].find((user) => user.email?.toLowerCase() === normalizedEmail) ?? null;
+  }
+
+  async findByUsername(username: string): Promise<User | null> {
+    return [...this.users.values()].find((user) => user.username?.toLowerCase() === username.toLowerCase()) ?? null;
   }
 
   async create(input: {
     userId: string;
-    email: string;
+    email: string | null;
+    username?: string | null;
     role: User['role'];
     mustChangePassword?: boolean;
   }): Promise<User> {
-    const normalizedEmail = input.email.toLowerCase();
-    const existing = [...this.users.values()].find((u) => u.email.toLowerCase() === normalizedEmail);
+    const normalizedEmail = input.email?.toLowerCase() ?? null;
+    const username = input.username?.toLowerCase() ?? null;
+    const existing = normalizedEmail && await this.findByEmail(normalizedEmail);
     if (existing) {
       throw new AppError(409, 'EMAIL_ALREADY_REGISTERED', 'Email is already registered.');
+    }
+    if (username && await this.findByUsername(username)) {
+      throw new AppError(409, 'USERNAME_ALREADY_REGISTERED', 'This username is taken. Choose another one.');
     }
 
     const now = new Date().toISOString();
     const user: User = {
       userId: input.userId,
       email: normalizedEmail,
+      username,
       role: input.role,
       active: true,
       status: 'ACTIVE',
@@ -561,7 +571,7 @@ export class InMemoryStudentRepository implements StudentRepository {
       studentId: input.studentId,
       userId: input.userId,
       name: input.name,
-      email: user?.email ?? '',
+      email: user?.email ?? null,
       studentCode: input.studentCode ?? null,
       busId: input.busId ?? null,
       routeId: input.routeId ?? null,

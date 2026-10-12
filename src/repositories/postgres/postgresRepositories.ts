@@ -169,7 +169,8 @@ function mapUser(row: Record<string, unknown>): User {
   const status = (row.status === undefined || row.status === null ? (Boolean(row.active) ? 'ACTIVE' : 'SUSPENDED') : String(row.status)) as AccountStatus;
   return {
     userId: String(row.user_id),
-    email: String(row.email),
+    email: row.email == null ? null : String(row.email),
+    username: row.username == null ? null : String(row.username),
     role: String(row.role) as UserRole,
     active: Boolean(row.active),
     status,
@@ -237,7 +238,7 @@ function mapStudent(row: Record<string, unknown>): StudentProfile {
     studentId: String(row.student_id),
     userId: String(row.user_id),
     name: String(row.name),
-    email: String(row.email),
+    email: row.email == null ? null : String(row.email),
     studentCode: row.student_code === null ? null : String(row.student_code),
     busId: row.bus_id === null ? null : String(row.bus_id),
     routeId: row.route_id === null ? null : String(row.route_id),
@@ -737,19 +738,24 @@ export class PostgresUserRepository implements UserRepository {
     return one(await this.db.query('SELECT * FROM users WHERE lower(email) = lower($1)', [email]), mapUser);
   }
 
+  async findByUsername(username: string): Promise<User | null> {
+    return one(await this.db.query('SELECT * FROM users WHERE lower(username) = lower($1)', [username]), mapUser);
+  }
+
   async create(input: {
     userId: string;
-    email: string;
+    email: string | null;
+    username?: string | null;
     role: UserRole;
     mustChangePassword?: boolean;
   }): Promise<User> {
     const result = await this.db.query(
       `
-        INSERT INTO users(user_id, email, role, must_change_password)
-        VALUES ($1, lower($2), $3, $4)
+        INSERT INTO users(user_id, email, role, must_change_password, username)
+        VALUES ($1, lower($2), $3, $4, lower($5))
         RETURNING *
       `,
-      [input.userId, input.email, input.role, input.mustChangePassword ?? false],
+      [input.userId, input.email, input.role, input.mustChangePassword ?? false, input.username ?? null],
     );
     return mapUser(result.rows[0]);
   }

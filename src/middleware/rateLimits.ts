@@ -20,8 +20,11 @@ export function createRateLimits(repository?: RateLimitRepository) {
   return {
     general: create('general', 3000),
     authIp: create('auth-ip', 60),
-    authAccount: create('auth-account', 10, (req) => typeof req.body?.email === 'string'
-      ? req.body.email.trim().toLowerCase() : ipKeyGenerator(req.ip ?? 'unknown')),
+    authAccount: create('auth-account', 10, (req) => {
+      const identity = req.body?.username ?? req.body?.email;
+      return typeof identity === 'string' && identity.trim()
+        ? identity.trim().toLowerCase().slice(0, 254) : ipKeyGenerator(req.ip ?? 'unknown');
+    }),
     telemetry: create('telemetry', 300, (req) => req.principal?.subjectId ?? ipKeyGenerator(req.ip ?? 'unknown')),
     password: create('password', 10, (req) => req.principal?.subjectId ?? ipKeyGenerator(req.ip ?? 'unknown')),
   };
