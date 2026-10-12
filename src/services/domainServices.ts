@@ -151,6 +151,9 @@ class AssignmentService {
 
     const assignment = await this.getOperationalAssignment(driverId);
     if (assignment) return assignment;
+    if ((await this.assignments.listActiveByDriverId(driverId)).length > 0) {
+      throw new AppError(409, 'SHIFT_SCHEDULE_INACTIVE', 'A bus is assigned, but its shift schedule is disabled or incomplete.');
+    }
     throw notFound('ASSIGNMENT_NOT_FOUND', 'No active driver assignment was found.');
   }
 
@@ -1317,6 +1320,11 @@ export function createDomainServices(repositories: DomainRepositories, events: L
   services.admin.resetUserPassword = (userId, input) => run(`auth:${userId}`, (scoped) => scoped.admin.resetUserPassword(userId, input));
   services.admin.updateUserStatus = (userId, input) => run(`auth:${userId}`, (scoped) => scoped.admin.updateUserStatus(userId, input));
   services.admin.deleteUser = (userId) => run(`auth:${userId}`, (scoped) => scoped.admin.deleteUser(userId));
+  // Preset flags, operational assignments, and disabled-bus schedules commit together.
+  services.admin.activatePreset = (adminId, presetId) => run('admin:scheduling', (scoped) => scoped.admin.activatePreset(adminId, presetId));
+  services.admin.saveSchedules = (input) => run('admin:scheduling', (scoped) => scoped.admin.saveSchedules(input));
+  services.admin.updatePreset = (presetId, input) => run('admin:scheduling', (scoped) => scoped.admin.updatePreset(presetId, input));
+  services.admin.deletePreset = (presetId) => run('admin:scheduling', (scoped) => scoped.admin.deletePreset(presetId));
   services.admin.createAdminUser = async (input) => {
     const email = parseEmail(parseObject(input).email);
     return run(`register:${email}`, (scoped) => scoped.admin.createAdminUser(input));

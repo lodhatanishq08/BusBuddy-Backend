@@ -142,3 +142,29 @@ it('rolls back administrator-created accounts and revokes sessions on admin rese
   await services.passwords.changePassword(registered.user.userId,{password:'chosen-password',currentPassword:'temporary-password'});
   await expect(auth.login({email,password:'chosen-password'})).resolves.toHaveProperty('user.mustChangePassword',false);
 });
+
+it('keeps the previous preset, driver assignments, and schedules when activation fails midway', async () => {
+  await pool.query("INSERT INTO buses(bus_id,display_number,display_name,route_id) VALUES ('bus_10','10','Second bus','route')");
+  const first = await repositories.assignmentPresets.create({ presetId: 'activation_first', name: 'First', shift: 'MORNING', matches: [{ busId: 'bus_9', driverId: 'driver' }] });
+  const second = await repositories.assignmentPresets.create({ presetId: 'activation_second', name: 'Second', shift: 'MORNING', matches: [{ busId: 'bus_10', driverId: 'driver' }] });
+  const services = createDomainServices(repositories);
+  await services.admin.activatePreset('admin', first.presetId);
+  await services.admin.saveSchedules({ shift: 'MORNING', schedules: [{ busId: 'bus_10', startTime: '00:00', endTime: '23:59' }] });
+  const assignments = await repositories.assignments.list();
+  const schedules = await repositories.schedules.list();
+
+  for (const failure of [/INSERT INTO driver_assignments/, /UPDATE bus_schedules/]) {
+    failSql = failure;
+    await expect(services.admin.activatePreset('admin', second.presetId)).rejects.toThrow('Injected persistence failure');
+    expect(await repositories.assignmentPresets.findById(first.presetId)).toMatchObject({ active: true });
+    expect(await repositories.assignmentPresets.findById(second.presetId)).toMatchObject({ active: false });
+    expect(await repositories.assignments.list()).toEqual(assignments);
+    expect(await repositories.schedules.list()).toEqual(schedules);
+  }
+
+  await services.admin.activatePreset('admin', second.presetId);
+  expect(await services.assignments.getSelectionForDriver('driver')).toMatchObject({ busId: 'bus_10', scheduleActive: true });
+  await services.admin.activatePreset('admin', second.presetId);
+  expect(await services.assignments.getSelectionForDriver('driver')).toMatchObject({ busId: 'bus_10', scheduleActive: true });
+  expect(await repositories.assignments.listActiveByDriverId('driver')).toHaveLength(1);
+});

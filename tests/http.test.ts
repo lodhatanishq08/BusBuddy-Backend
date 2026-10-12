@@ -110,7 +110,7 @@ describe('Phase 3 REST domain endpoints', () => {
     expect(response.body.data.serverTime).toEqual(expect.any(String));
   });
 
-  it('does not expose an assignment when that shift schedule is off', async () => {
+  it('distinguishes an assigned bus with an inactive schedule from a missing assignment', async () => {
     const scheduledOffApp = createApp({
       authVerifier: testAuthVerifier,
       repositories: createInMemoryRepositories({
@@ -139,9 +139,9 @@ describe('Phase 3 REST domain endpoints', () => {
     const response = await request(scheduledOffApp)
       .get('/api/v1/drivers/me/assignment')
       .set('Authorization', 'Bearer driver-one-token')
-      .expect(404);
+      .expect(409);
 
-    expect(response.body.error.code).toBe('ASSIGNMENT_NOT_FOUND');
+    expect(response.body.error.code).toBe('SHIFT_SCHEDULE_INACTIVE');
   });
 
   it('returns one bus by canonical ID', async () => {
