@@ -64,6 +64,25 @@ it('rejects unscheduled tracking, unknown trips, completed trips, and the wrong 
   await expect(services.locations.updateFromDriverRealtime(location(trip.tripId))).rejects.toMatchObject({ code: 'TRIP_NOT_ACTIVE' });
 });
 
+it('permits a scheduled start after the start time but before the end time', async () => {
+  const { app } = fixture(); // 08:30 IST, inside the 07:30-09:30 window
+  const assignment = await request(app).get('/api/v1/drivers/me/assignment').set('Authorization', 'Bearer driver').expect(200);
+  expect(assignment.body.data).toMatchObject({ autoStartDue: true, trackingWindowActive: true, scheduleTimeZone: 'Asia/Kolkata' });
+  await request(app).post('/api/v1/trips/start').set('Authorization', 'Bearer driver').send({ busId: 'bus_9' }).expect(201);
+});
+
+it('changes an upcoming shift to due at the exact start boundary and rejects starts at the end', async () => {
+  const { services } = fixture();
+  vi.setSystemTime(new Date('2026-09-23T01:59:59Z'));
+  expect(await services.assignments.getActiveForDriver('driver_1')).toMatchObject({ autoStartDue: false, trackingWindowActive: false });
+  vi.setSystemTime(new Date('2026-09-23T02:00:00Z'));
+  expect(await services.assignments.getActiveForDriver('driver_1')).toMatchObject({ autoStartDue: true, trackingWindowActive: true });
+  await services.trips.startForDriver('user_driver_1', { busId: 'bus_9' });
+  vi.setSystemTime(new Date('2026-09-23T04:00:00Z'));
+  expect(await services.assignments.getActiveForDriver('driver_1')).toMatchObject({ autoStartDue: false, trackingWindowActive: false });
+  await expect(services.trips.startForDriver('user_driver_1', { busId: 'bus_9' })).rejects.toBeDefined();
+});
+
 it('deduplicates retries and prevents older GPS samples replacing newer data', async () => {
   const { repositories } = fixture();
   const events = new LocationEventBus();
