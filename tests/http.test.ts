@@ -359,6 +359,57 @@ describe('Admin operations', () => {
     );
   });
 
+  it.each([false, true])('removes deleted drivers from assignment choices (trip history: %s)', async (hasHistory) => {
+    const repositories = createInMemoryRepositories();
+    const services = createDomainServices(repositories);
+    const deletedDriver = await repositories.drivers.findById('driver_1');
+    if (hasHistory) {
+      await repositories.trips.create({
+        tripId: 'trip_deleted-driver', busId: 'bus_9', driverId: 'driver_1', routeId: 'ROUTE-CURRENT',
+        status: 'COMPLETED', startedAt: '2026-08-17T07:30:00.000Z', endedAt: '2026-08-17T09:30:00.000Z',
+      });
+    }
+    const stalePreset = await services.admin.createPreset({
+      name: 'Old preset', shift: 'MORNING', matches: [{ busId: 'bus_9', driverId: 'driver_1' }],
+    });
+    const validPreset = await services.admin.createPreset({
+      name: 'Current preset', shift: 'MORNING', matches: [{ busId: 'bus_10', driverId: 'driver_2' }],
+    });
+    await services.admin.activatePreset('user_admin_test', validPreset.presetId);
+    const previousAssignments = await repositories.assignments.list();
+    const testApp = createApp({ authVerifier: testAuthVerifier, repositories });
+
+    await request(testApp).delete(`/api/v1/admin/users/${deletedDriver!.userId}`)
+      .set('Authorization', 'Bearer admin-token').expect(200);
+    const dashboard = await request(testApp).get('/api/v1/admin/dashboard')
+      .set('Authorization', 'Bearer admin-token').expect(200);
+    expect(dashboard.body.data.drivers.map((driver: { driverId: string }) => driver.driverId)).toEqual(['driver_2']);
+    const drivers = await request(testApp).get('/api/v1/drivers')
+      .set('Authorization', 'Bearer admin-token').expect(200);
+    expect(drivers.body.data).toEqual(dashboard.body.data.drivers);
+
+    await request(testApp).post('/api/v1/admin/assignment-presets')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ name: 'Stale browser selection', shift: 'MORNING', matches: stalePreset.matches }).expect(404);
+    await request(testApp).patch(`/api/v1/admin/assignment-presets/${stalePreset.presetId}`)
+      .set('Authorization', 'Bearer admin-token')
+      .send({ name: 'Edited stale selection', shift: 'MORNING', matches: stalePreset.matches }).expect(404);
+    await request(testApp).post(`/api/v1/admin/assignment-presets/${stalePreset.presetId}/activate`)
+      .set('Authorization', 'Bearer admin-token').send({}).expect(404);
+    expect(await repositories.assignmentPresets.findById(validPreset.presetId)).toMatchObject({ active: true });
+    expect(await repositories.assignments.list()).toEqual(previousAssignments);
+    expect(await repositories.trips.findById('trip_deleted-driver')).toEqual(hasHistory ? expect.objectContaining({ driverId: 'driver_1' }) : null);
+    expect(await repositories.drivers.findById('driver_1')).toEqual(hasHistory ? deletedDriver : null);
+  });
+
+  it('excludes driver profiles orphaned before this update without requiring another deletion', async () => {
+    const repositories = createInMemoryRepositories();
+    await repositories.users.deleteById('user_driver_1');
+    await repositories.drivers.create({ driverId: 'orphan-driver', userId: null, displayName: 'Historical driver' });
+    const services = createDomainServices(repositories);
+    expect((await services.admin.dashboard()).drivers.map((driver) => driver.driverId)).toEqual(['driver_2']);
+  });
+
   it('allows only Super Admins to manage users and student whitelist', async () => {
     await request(app)
       .get('/api/v1/admin/users')

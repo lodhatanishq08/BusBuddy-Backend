@@ -84,8 +84,14 @@ class DriverService {
     private readonly credentials: AuthCredentialRepository,
   ) {}
 
-  list() {
-    return this.drivers.list();
+  async list() {
+    const [drivers, users] = await Promise.all([
+      this.drivers.list(),
+      this.users.list({ role: 'DRIVER' }),
+    ]);
+    const userIds = new Set(users.map((user) => user.userId));
+    // Trip history can retain a driver profile after its login account is deleted.
+    return drivers.filter((driver) => driver.userId != null && userIds.has(driver.userId));
   }
 
   async get(driverId: string) {
@@ -244,7 +250,7 @@ class AdminService {
   async dashboard() {
     return {
       buses: await this.busRepository.list(),
-      drivers: await this.driverRepository.list(),
+      drivers: await this.drivers.list(),
       assignments: await this.assignments.list(),
       schedules: await this.schedules.list(),
       presets: await this.presets.list(),
@@ -386,6 +392,9 @@ class AdminService {
   }
 
   async activatePreset(adminUserId: string, presetId: string) {
+    const existing = await this.presets.findById(presetId);
+    if (!existing) throw notFound('PRESET_NOT_FOUND', 'Assignment preset was not found.');
+    await this.assertMatchesExist(existing.matches);
     const preset = await this.presets.activate(presetId);
     if (!preset) throw notFound('PRESET_NOT_FOUND', 'Assignment preset was not found.');
 
@@ -417,14 +426,14 @@ class AdminService {
   }
 
   private async assertMatchesExist(matches: AssignmentPresetMatch[]) {
+    const driverIds = new Set((await this.drivers.list()).map((driver) => driver.driverId));
     for (const match of matches) {
       assertCanonicalBusId(match.busId);
-      const [bus, driver] = await Promise.all([
-        this.busRepository.findById(match.busId),
-        this.driverRepository.findById(match.driverId),
-      ]);
+      const bus = await this.busRepository.findById(match.busId);
       if (!bus) throw notFound('BUS_NOT_FOUND', `Bus ${match.busId} was not found.`);
-      if (!driver) throw notFound('DRIVER_NOT_FOUND', `Driver ${match.driverId} was not found.`);
+      if (!driverIds.has(match.driverId)) {
+        throw notFound('DRIVER_NOT_FOUND', 'A selected driver account no longer exists. Choose another driver.');
+      }
     }
   }
 }

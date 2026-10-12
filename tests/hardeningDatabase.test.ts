@@ -177,3 +177,24 @@ it('keeps the previous preset, driver assignments, and schedules when activation
   expect(await services.assignments.getSelectionForDriver('driver')).toMatchObject({ busId: 'bus_10', scheduleActive: true });
   expect(await repositories.assignments.listActiveByDriverId('driver')).toHaveLength(1);
 });
+
+it('hides a deleted driver account from assignment choices while preserving PostgreSQL trip history', async () => {
+  const services = createDomainServices(repositories);
+  const driver = await services.drivers.create({ email: 'deleted-driver@example.test', password: 'valid-password', name: 'Deleted driver' });
+  const preset = await services.admin.createPreset({
+    name: 'Deleted driver preset', shift: 'EVENING', matches: [{ busId: 'bus_9', driverId: driver.driverId }],
+  });
+  await repositories.trips.create({
+    tripId: 'trip_deleted-driver-history', busId: 'bus_9', driverId: driver.driverId, routeId: 'route',
+    status: 'COMPLETED', startedAt: '2026-08-17T07:30:00.000Z', endedAt: '2026-08-17T09:30:00.000Z',
+  });
+
+  await services.admin.deleteUser(driver.userId!);
+  expect(await repositories.users.findById(driver.userId!)).toBeNull();
+  expect(await repositories.drivers.findById(driver.driverId)).toMatchObject({ userId: null });
+  expect(await repositories.trips.findById('trip_deleted-driver-history')).toMatchObject({ driverId: driver.driverId });
+  expect((await services.admin.dashboard()).drivers.map((item) => item.driverId)).not.toContain(driver.driverId);
+  expect((await services.drivers.list()).map((item) => item.driverId)).toContain('driver');
+  await expect(services.admin.activatePreset('admin', preset.presetId)).rejects.toHaveProperty('code', 'DRIVER_NOT_FOUND');
+  expect(await repositories.assignmentPresets.findById(preset.presetId)).toMatchObject({ active: false });
+});
